@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (vMAJOR.MINOR.PATCH)
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -19,7 +25,17 @@ jobs:
       run:
         shell: pwsh
     steps:
+      - name: Validate release version
+        id: version
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if ($env:RELEASE_TAG -notmatch '^v(\d+\.\d+\.\d+)$') { throw 'Use a stable vMAJOR.MINOR.PATCH tag.' }
+          "version=$($Matches[1])" >> $env:GITHUB_OUTPUT
+          "tag=$env:RELEASE_TAG" >> $env:GITHUB_OUTPUT
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ steps.version.outputs.tag }}
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
@@ -27,11 +43,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Validate release version
-        id: version
-        run: |
-          if ($env:GITHUB_REF_NAME -notmatch '^v(\d+\.\d+\.\d+)$') { throw 'Use a stable vMAJOR.MINOR.PATCH tag.' }
-          "version=$($Matches[1])" >> $env:GITHUB_OUTPUT
       - name: Locate Inno Setup compiler
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
@@ -45,10 +56,11 @@ jobs:
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $version = '${{ steps.version.outputs.version }}'
           $directory = "out/installer/inno-releases/$version"
-          gh release create $env:GITHUB_REF_NAME --verify-tag --draft --generate-notes --title "Splitscreen Ultimate $env:GITHUB_REF_NAME" `
+          gh release create $env:RELEASE_TAG --verify-tag --draft --generate-notes --title "Splitscreen Ultimate $env:RELEASE_TAG" `
             "$directory/SplitscreenUltimate-$version-Setup.exe" "$directory/appcast.xml" "$directory/appcast.xml.signature"
-          gh release edit $env:GITHUB_REF_NAME --draft=false --latest
+          gh release edit $env:RELEASE_TAG --draft=false --latest

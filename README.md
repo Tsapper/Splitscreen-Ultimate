@@ -40,6 +40,8 @@ This builds both mods, runs the launcher tests, publishes a self-contained Windo
 
 For GitHub distribution, commit the release code and push a new `vMAJOR.MINOR.PATCH` tag. The [release workflow](.github/workflows/release.yml) builds and publishes a stable GitHub Release with the full installer, `appcast.xml`, and its signature. Each release must use a new, increasing version number. The GitHub public release assets provide the update feed, so users need no GitHub credentials.
 
+If a tag push does not start a workflow run, open [Release Windows installer](https://github.com/Tsapper/Splitscreen-Ultimate/actions/workflows/release.yml), select **Run workflow** on `main`, and enter the existing tag. The workflow builds the tagged commit directly.
+
 NetSparkle verifies the appcast and installer using the Ed25519 public key in `Packaging/UpdatePublicKey.txt`. The GitHub Actions secret `NETSPARKLE_PRIVATE_KEY` holds the matching private key. Local builds use `SPARKLE_PRIVATE_KEY` from the environment or the ignored `out/update-signing/NetSparkle_Ed25519.priv` file. Preserve a secure backup of this private key for future releases. Windows Authenticode signing is currently unconfigured.
 
 ## Build and run
