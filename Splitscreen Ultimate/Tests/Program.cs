@@ -1,3 +1,9 @@
+using Splitscreen_Ultimate.Sessions;
+using Splitscreen_Ultimate.Ipc;
+using Splitscreen_Ultimate.Profiles;
+using Splitscreen_Ultimate.UI.Input;
+using Splitscreen_Ultimate.Configurations;
+using Splitscreen_Ultimate.Launching;
 using System;
 using System.Linq;
 using System.Net.Sockets;
@@ -15,17 +21,45 @@ for (int count = 1; count <= 4; count++) {
         Check(tiles.Count(t => row >= t.Row && row < t.Row + t.Rows && col >= t.Column && col < t.Column + t.Columns) == 1, "No gaps or overlap");
 }
 Check(SessionRules.Layout(3)[0] == new Tile(0, 0, 1, 2), "Three-player host top half");
-var instance = new Instance { Slot = 2 };
-var hello = new JsonObject { ["type"] = "hello", ["version"] = 1, ["session"] = "session", ["instance"] = instance.Id, ["slot"] = 2, ["token"] = instance.Token };
+foreach (int count in new[] { 1, 2, 3, 4 }) {
+    var pixels = SessionRules.Layout(count).Select(tile => tile.InPixels(1599, 847)).ToArray();
+    Check(pixels.Sum(tile => tile.Width * tile.Height) == 1599 * 847, "Odd pixel dimensions cover the surface");
+    for (int i = 0; i < pixels.Length; i++) for (int j = i + 1; j < pixels.Length; j++) {
+        var a = pixels[i]; var b = pixels[j];
+        Check(a.Left + a.Width <= b.Left || b.Left + b.Width <= a.Left ||
+              a.Top + a.Height <= b.Top || b.Top + b.Height <= a.Top, "Odd pixel dimensions don't overlap");
+    }
+}
+var instance = new PlayerInstance { Slot = 2 };
+var hello = new JsonObject { ["type"] = "hello", ["version"] = 3, ["session"] = "session", ["instance"] = instance.Id, ["slot"] = 2, ["token"] = instance.Token };
 Check(SessionRules.Authenticates(hello, "session", instance), "Valid registration");
 hello["token"] = "wrong"; Check(!SessionRules.Authenticates(hello, "session", instance), "Reject wrong token");
 hello["token"] = instance.Token; hello["slot"] = 3;
 Check(!SessionRules.Authenticates(hello, "session", instance), "Reject wrong instance slot");
-hello["slot"] = 2; hello["version"] = 2;
+hello["slot"] = 2; hello["version"] = 1;
 Check(!SessionRules.Authenticates(hello, "session", instance), "Reject unsupported protocol");
+hello["version"] = 2;
+Check(!SessionRules.Authenticates(hello, "session", instance), "Reject clients missing modal/profile protocol");
 Check(!SessionRules.IsCurrentWorld(1, 2, true), "Reject old-world readiness");
 Check(!SessionRules.IsCurrentWorld(2, 2, false), "Reject readiness after world closes");
 Check(SessionRules.IsCurrentWorld(2, 2, true), "Accept current readiness");
+
+var join = instance.Join;
+Check(!join.Begin(), "Registration alone doesn't start a join");
+join.ClientReady = true;
+Check(join.Begin() && !join.WantsTile, "Wait for guest to open its loading screen");
+long firstAttempt = join.Attempt;
+Check(!join.Report(firstAttempt, GuestPhase.InWorld), "Reject readiness before the guest starts loading");
+Check(join.Report(firstAttempt, GuestPhase.Loading) && join.WantsTile, "Show a tile during loading");
+Check(!join.Begin(), "Ignore retry while already loading");
+Check(join.Report(firstAttempt, GuestPhase.Failed) && !join.WantsTile, "Hide tile on failure");
+Check(join.Begin(), "Retry in the same world");
+Check(!join.Report(firstAttempt, GuestPhase.Failed), "Ignore failure from a superseded attempt");
+Check(join.Report(join.Attempt, GuestPhase.Loading), "Show tile again on retry");
+Check(join.Report(join.Attempt, GuestPhase.InWorld) && join.WantsTile, "Keep tile when gameplay starts");
+Check(!join.Report(join.Attempt, GuestPhase.Failed), "A playing guest cannot return to join retry");
+join.Reset();
+Check(!join.WantsTile && !join.Report(join.Attempt, GuestPhase.Loading), "World exit hides tile and cancels the attempt");
 
 var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -44,4 +78,126 @@ using (var server = new IpcServer((peer, message) => {
     }
     await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(5));
 }
-Console.WriteLine("Passed: four layouts, authentication, world generations, IPC framing/replies/disconnect cleanup.");
+Console.WriteLine("Passed: four layouts, authentication, guest join transitions, world generations, IPC framing/replies/disconnect cleanup.");
+
+var gate = new SessionInputGate();
+var mainGateClient = new PlayerInstance { Slot = 1 };
+Check(!gate.Allows(mainGateClient), "New registrations wait for current gate");
+Check(gate.Acknowledge(mainGateClient, 0, false) && gate.Allows(mainGateClient), "Initial acknowledgment permits main input");
+gate.Set(true);
+Check(!gate.Allows(mainGateClient), "Opening a menu immediately blocks input without waiting for acknowledgment");
+Check(!gate.Acknowledge(mainGateClient, 0, false), "Reject delayed resume acknowledgment");
+Check(gate.Acknowledge(mainGateClient, 1, true) && !gate.Allows(mainGateClient), "Suspension acknowledgment cannot enable input");
+var registeringGuest = new PlayerInstance { Slot = 2 };
+Check(!gate.Allows(registeringGuest), "Registration during suspension stays blocked");
+gate.Acknowledge(registeringGuest, 1, true);
+gate.Set(false);
+Check(!gate.Allows(mainGateClient) && !gate.Allows(registeringGuest), "World readiness/layout cannot bypass unacknowledged resume");
+gate.Acknowledge(mainGateClient, 2, false); gate.Acknowledge(registeringGuest, 2, false);
+Check(gate.AllowsSample(mainGateClient, 2) && !gate.AllowsSample(mainGateClient, 0), "Reject queued samples across a menu");
+var pendingProfile = new PlayerInstance { Slot = 2, Request = "new-request", Profile = new PlayerProfile(Guid.NewGuid(), "GuestOne"), ProfileAccepted = new() };
+var acknowledgment = new JsonObject { ["slot"] = 2, ["request"] = "new-request", ["profileId"] = pendingProfile.Profile.Id.ToString() };
+Check(SessionRules.MatchesProfileAcknowledgment(pendingProfile, acknowledgment), "Accept selected profile acknowledgment");
+acknowledgment["request"] = "old-request";
+Check(!SessionRules.MatchesProfileAcknowledgment(pendingProfile, acknowledgment), "Reject stale selection from previous launch");
+acknowledgment["request"] = "new-request"; pendingProfile.ClosingSince = 1;
+Check(!SessionRules.MatchesProfileAcknowledgment(pendingProfile, acknowledgment), "World closure cancels pending selection acknowledgment");
+pendingProfile.ClosingSince = null; pendingProfile.ProfileAccepted = null;
+Check(!SessionRules.MatchesProfileAcknowledgment(pendingProfile, acknowledgment), "Canceled selection cannot launch on a late acknowledgment");
+pendingProfile.ProfileAccepted = new(); pendingProfile.ProfileAccepted.SetCanceled();
+Check(!SessionRules.MatchesProfileAcknowledgment(pendingProfile, acknowledgment), "Canceled acknowledgment task cannot be reused");
+Console.WriteLine("Passed: gate acknowledgment ordering, registration during suspension, stale samples, correlated/canceled profile acknowledgments.");
+
+string testDirectory = Path.Combine(Path.GetTempPath(), "splitscreen-profiles-" + Guid.NewGuid());
+Directory.CreateDirectory(testDirectory);
+try {
+    string path = Path.Combine(testDirectory, "profiles.json");
+    var store = new ProfileStore(path);
+    var profile = store.Create("  Alice_12  ");
+    Check(profile.Name == "Alice_12", "Trim names");
+    var loaded = new ProfileStore(path);
+    Check(loaded.Profiles.Single() == profile, "Persist stable profile identity and name");
+    foreach (string invalid in new[] { "alICE_12", "ab", "a b", "a-b", "abcdefghijklmnopq", "Ａlice", "abc\n" }) {
+        bool rejected = false;
+        try { loaded.Create(invalid); } catch (ArgumentException) { rejected = true; }
+        // Surrounding whitespace is intentionally trimmed.
+        if (invalid == "abc\n") Check(loaded.Profiles.Last().Name == "abc", "Trim surrounding newline");
+        else Check(rejected, "Reject invalid/duplicate profile " + invalid);
+    }
+    var reservations = new ProfileReservations();
+    Check(reservations.Reserve(profile, "starting"), "Reserve before process launch");
+    Check(!reservations.Reserve(profile, "other") && reservations.IsInUse(profile), "Reject duplicate active identity");
+    reservations.Release("other"); Check(reservations.IsInUse(profile), "Only owner releases profile");
+    reservations.Release("starting"); Check(reservations.Reserve(profile, "replacement"), "Exit/cancel/failure allows reuse");
+    File.WriteAllText(path, "broken data");
+    var broken = new ProfileStore(path);
+    Check(broken.LoadError != null, "Report unreadable profile data");
+    bool protectedData = false;
+    try { broken.Create("Other"); } catch (IOException) { protectedData = true; }
+    Check(protectedData && File.ReadAllText(path) == "broken data", "Never overwrite unreadable profile data");
+    string directoryAsFile = Path.Combine(testDirectory, "blocked.json");
+    var failing = new ProfileStore(directoryAsFile); Directory.CreateDirectory(directoryAsFile);
+    bool saveFailed = false;
+    try { failing.Create("Other"); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { saveFailed = true; }
+    Check(saveFailed && failing.Profiles.Count == 0, "Failed save does not create an in-memory profile");
+    var pad = new MenuPadState();
+    Check(pad.Update(0, 0, true, false, 0) == MenuAction.None, "Opening A is not confirmation");
+    pad.Update(0, 0, false, false, 10);
+    Check(pad.Update(0, 0, true, false, 20) == MenuAction.Confirm, "Fresh A confirms");
+    Check(pad.Update(0, 0, true, false, 30) == MenuAction.None, "Held A cannot confirm twice");
+    Check(pad.Update(1, 0, false, false, 40) == MenuAction.Right, "Stick direction");
+    Check(pad.Update(1, 0, false, false, 389) == MenuAction.None, "Initial repeat delay");
+    Check(pad.Update(1, 0, false, false, 390) == MenuAction.Right, "Repeat after delay");
+    Check(pad.Update(.2f, 0, false, false, 400) == MenuAction.None, "Stick deadzone");
+    Console.WriteLine("Passed: profile persistence, validation, duplicates, reservations, corrupt data, failed saves, menu neutral latch and repeat.");
+} finally { Directory.Delete(testDirectory, true); }
+
+string configurationDirectory = Path.Combine(Path.GetTempPath(), "splitscreen-configurations-" + Guid.NewGuid());
+Directory.CreateDirectory(configurationDirectory);
+try {
+    string path = Path.Combine(configurationDirectory, "instances.json");
+    var store = new ConfigurationStore(path);
+    Check(store.Configurations.Single() == MinecraftConfiguration.Default && !File.Exists(path), "First startup offers the legacy instance without writing runtime data");
+    var created = store.Save(null, "  Adventure  ", 3072);
+    Check(created.Name == "Adventure" && created.Id != MinecraftConfiguration.DefaultId, "Create a separate configuration identity");
+    var updated = store.Save(created.Id, "Adventure Updated", 4096);
+    Check(updated.Id == created.Id && updated.MaximumRamMb == 4096, "Editing preserves configuration identity");
+    Check(new ConfigurationStore(path).Configurations.Contains(updated), "Configuration edits survive reload");
+    Check(MinecraftConfiguration.Default.GameDirectory(configurationDirectory) == Path.Combine(configurationDirectory, "game"), "Default preserves existing game directory");
+    Check(created.GameDirectory(configurationDirectory) == Path.Combine(configurationDirectory, "instances", created.Id.ToString("N"), "game"), "Additional instance paths depend on stable IDs, not names");
+    foreach (var invalid in new[] { ("Adventure Updated", 2048), ("", 2048), ("Invalid\nName", 2048), ("New", 100), ("New", 2050) }) {
+        bool rejected = false;
+        try { store.Save(null, invalid.Item1, invalid.Item2); } catch (ArgumentException) { rejected = true; }
+        Check(rejected, "Reject invalid/duplicate configurations");
+    }
+    var flow = new LaunchFlow();
+    bool launchRejected = false;
+    try { flow.Launch(updated); } catch (InvalidOperationException) { launchRejected = true; }
+    Check(launchRejected, "Cannot launch before selecting a profile");
+    var profile = new PlayerProfile(Guid.NewGuid(), "Navigator");
+    flow.SelectProfile(profile);
+    Check(flow.Stage == LaunchStage.InstanceSelection && flow.Configuration == null, "Selecting a profile navigates without choosing/launching a game");
+    flow.BackToProfiles();
+    Check(flow.Stage == LaunchStage.ProfileSelection && flow.Profile == null, "Back clears the startup selection");
+    flow.SelectProfile(profile); flow.Launch(updated);
+    store.Save(updated.Id, "Edited after launch", 6144);
+    Check(flow.Configuration == updated && flow.Configuration.MaximumRamMb == 4096, "A session retains its immutable launch configuration for future guests");
+    bool backRejected = false;
+    try { flow.BackToProfiles(); } catch (InvalidOperationException) { backRejected = true; }
+    Check(backRejected, "Cannot change profile/configuration underneath a launching session");
+    flow.GameReady(); Check(flow.Stage == LaunchStage.Playing, "Main registration completes startup navigation");
+    flow.Reset(); Check(flow.Configuration == null && flow.Profile == null, "Launch failure can reset the flow");
+    File.WriteAllText(path, "broken data");
+    var broken = new ConfigurationStore(path);
+    bool protectedData = false;
+    try { broken.Save(null, "Other", 2048); } catch (IOException) { protectedData = true; }
+    Check(protectedData && broken.LoadError != null && File.ReadAllText(path) == "broken data", "Corrupt instance metadata cannot be overwritten");
+    string blocked = Path.Combine(configurationDirectory, "blocked.json");
+    var failing = new ConfigurationStore(blocked); Directory.CreateDirectory(blocked);
+    bool failed = false;
+    try { failing.Save(null, "Other", 2048); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { failed = true; }
+    Check(failed && failing.Configurations.Count == 1, "Failed configuration saves leave memory unchanged");
+    Console.WriteLine("Passed: configuration persistence/validation/identity/paths, protected data, startup navigation, back, and immutable session configuration.");
+} finally { Directory.Delete(configurationDirectory, true); }
+
+await ModpackTests.Run(Check);

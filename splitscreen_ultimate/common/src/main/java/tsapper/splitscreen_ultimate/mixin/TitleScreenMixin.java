@@ -1,7 +1,6 @@
 package tsapper.splitscreen_ultimate.mixin;
 
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.network.chat.Component;
@@ -13,13 +12,6 @@ import tsapper.splitscreen_ultimate.client.session.SessionClient;
 @Mixin(TitleScreen.class)
 public abstract class TitleScreenMixin extends Screen {
     protected TitleScreenMixin(Component title) { super(title); }
-    @Inject(method = "init", at = @At("TAIL"))
-    private void su$retry(CallbackInfo ci) {
-        var session = SessionClient.INSTANCE;
-        if (session != null && session.main()) addRenderableWidget(Button.builder(
-                Component.translatable("splitscreen_ultimate.retry"), button -> session.retry())
-                .bounds(width - 110, 8, 102, 20).build());
-    }
     @Inject(method = "render", at = @At("TAIL"))
     private void su$status(GuiGraphics graphics, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         var session = SessionClient.INSTANCE;

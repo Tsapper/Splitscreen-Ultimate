@@ -1,7 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup>
   <ItemGroup>
-    <Compile Include="../SessionModel.cs" Link="SessionModel.cs" />
-    <Compile Include="../IpcServer.cs" Link="IpcServer.cs" />
+    <Compile Remove="NativeOverlay/**/*.cs" />
+    <Compile Include="../Sessions/*.cs" Link="Sessions/%(Filename)%(Extension)" />
+    <Compile Include="../Configurations/*.cs" Link="Configurations/%(Filename)%(Extension)" />
+    <Compile Include="../Launching/LaunchFlow.cs" Link="LaunchFlow.cs" />
+    <Compile Include="../Launching/RequiredMod*.cs" Link="Launching/%(Filename)%(Extension)" />
+    <Compile Include="../Ipc/*.cs" Link="Ipc/%(Filename)%(Extension)" />
+    <Compile Include="../Profiles/*.cs" Link="Profiles/%(Filename)%(Extension)" />
+    <Compile Include="../UI/Input/MenuPadState.cs" Link="MenuPadState.cs" />
+    <PackageReference Include="Tomlyn" Version="0.19.0" />
   </ItemGroup>
 </Project>

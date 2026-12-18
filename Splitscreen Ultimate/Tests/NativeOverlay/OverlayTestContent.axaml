@@ -1,0 +1,12 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Splitscreen_Ultimate.UI.Overlays.OverlayTestContent">
+    <Grid Background="Black" ColumnDefinitions="*,Auto,Auto">
+        <TextBlock x:Name="StatusText" Margin="8,4" VerticalAlignment="Center"
+                   Foreground="White" TextWrapping="Wrap" Text="Test status"/>
+        <Button x:Name="RetryButton" Grid.Column="1" Margin="4" IsEnabled="False"
+                Focusable="False" Content="Retry guests"/>
+        <Button x:Name="FullscreenButton" Grid.Column="2" Margin="4"
+                Focusable="False" Content="Fullscreen"/>
+    </Grid>
+</UserControl>

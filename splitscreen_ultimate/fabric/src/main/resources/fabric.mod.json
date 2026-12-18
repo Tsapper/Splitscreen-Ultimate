@@ -20,6 +20,9 @@
   "mixins": [
     "splitscreen_ultimate.mixins.json"
   ],
+  "custom": {
+    "splitscreen:ipc_protocol": 3
+  },
   "depends": {
     "simple_controller_support": ">=1.1.0 <2.0.0",
     "fabricloader": ">=0.19.5",

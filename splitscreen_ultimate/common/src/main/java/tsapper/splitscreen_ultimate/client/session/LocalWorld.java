@@ -15,9 +15,14 @@ public final class LocalWorld {
     public static volatile int privatePort;
     public static volatile boolean publicLan;
     private static LanServerPinger publicPinger;
+
+    public static InetAddress privateAddress() throws UnknownHostException {
+        return InetAddress.getByName(LaunchConfig.LOOPBACK);
+    }
+
     public static int open(IntegratedServer server) throws IOException {
         int port;
-        try (var probe = new ServerSocket(0, 0, InetAddress.getLoopbackAddress())) { port = probe.getLocalPort(); }
+        try (var probe = new ServerSocket(0, 0, privateAddress())) { port = probe.getLocalPort(); }
         openingPrivate = true;
         try {
             if (!server.publishServer(null, false, port)) throw new IOException("Cannot open local world listener");

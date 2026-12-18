@@ -12,7 +12,7 @@ import tsapper.splitscreen_ultimate.client.session.LocalWorld;
 public abstract class IntegratedServerMixin {
     @Redirect(method = "publishServer", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/network/ServerConnectionListener;startTcpServerListener(Ljava/net/InetAddress;I)V"))
     private void su$privateBind(ServerConnectionListener listener, InetAddress address, int port) throws java.io.IOException {
-        listener.startTcpServerListener(LocalWorld.openingPrivate ? InetAddress.getLoopbackAddress() : address, port);
+        listener.startTcpServerListener(LocalWorld.openingPrivate ? LocalWorld.privateAddress() : address, port);
     }
     @Redirect(method = "publishServer", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/server/LanServerPinger;start()V"))
     private void su$privateAdvertisement(LanServerPinger pinger) {

@@ -19,11 +19,12 @@ public final class IpcClient implements AutoCloseable {
         Thread.ofPlatform().daemon().name("splitscreen-ipc").start(() -> {
             try {
                 Socket connection = new Socket(); socket = connection;
-                connection.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), config.port()), 10_000);
+                // NeoForge can prefer IPv6 for localhost; the launcher's IPC listener binds IPv4 explicitly.
+                connection.connect(new InetSocketAddress(LaunchConfig.LOOPBACK, config.port()), 10_000);
                 connection.setTcpNoDelay(true);
                 var writer = new BufferedWriter(new OutputStreamWriter(connection.getOutputStream(), StandardCharsets.UTF_8));
                 JsonObject hello = message("hello");
-                hello.addProperty("version", 1); hello.addProperty("session", config.session());
+                hello.addProperty("version", 3); hello.addProperty("session", config.session());
                 hello.addProperty("instance", config.instance()); hello.addProperty("token", config.token());
                 hello.addProperty("slot", config.slot()); hello.addProperty("hwnd", Long.toUnsignedString(hwnd));
                 writer.write(hello.toString()); writer.newLine(); writer.flush();

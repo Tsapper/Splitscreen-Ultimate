@@ -18,6 +18,9 @@ public final class SplitscreenUltimateModClient {
                             net.minecraft.server.network.ServerLoginPacketListenerImpl.class,
                             net.minecraft.client.gui.screens.PauseScreen.class,
                             net.minecraft.client.gui.screens.ShareToLanScreen.class,
+                            net.minecraft.client.gui.screens.ConnectScreen.class,
+                            net.minecraft.client.gui.screens.DisconnectedScreen.class,
+                            net.minecraft.client.gui.screens.options.VideoSettingsScreen.class,
                             net.minecraft.client.player.KeyboardInput.class };
                     for (Class<?> target : targets) target.getDeclaredMethods();
                     SplitscreenUltimateMod.LOGGER.info("SPLITSCREEN_LOADER_CHECK PASS: title screen and session mixin targets loaded");

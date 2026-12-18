@@ -2,6 +2,7 @@ package tsapper.splitscreen_ultimate.client.session;
 
 public record LaunchConfig(String session, String instance, int slot, int port, String token, String route) {
     public static final String PREFIX = "splitscreen.";
+    static final String LOOPBACK = "127.0.0.1";
     public boolean main() { return slot == 1; }
     public static boolean enabled() { return System.getProperty(PREFIX + "session") != null; }
     public static boolean guest() { return enabled() && !"main".equals(System.getProperty(PREFIX + "role")); }

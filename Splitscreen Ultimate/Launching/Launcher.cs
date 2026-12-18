@@ -1,0 +1,176 @@
+using Splitscreen_Ultimate.Sessions;
+using Splitscreen_Ultimate.Configurations;
+using CmlLib.Core;
+using CmlLib.Core.Auth;
+using CmlLib.Core.Installer.NeoForge;
+using CmlLib.Core.Installer.NeoForge.Installers;
+using CmlLib.Core.ProcessBuilder;
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net.Http;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Splitscreen_Ultimate.Launching;
+
+public sealed class Launcher
+{
+    public static bool Smoke => Environment.GetCommandLineArgs().Contains("--prototype-smoke-test");
+    public static string? SmokeArchive => Environment.GetCommandLineArgs()
+        .FirstOrDefault(argument => argument.StartsWith("--smoke-modpack=", StringComparison.Ordinal))?["--smoke-modpack=".Length..];
+    private readonly SemaphoreSlim installLock = new(1);
+    private readonly HttpClient http = new();
+    public string Workspace { get; } = FindWorkspace();
+    public string DataDirectory => Path.Combine(Workspace, "Splitscreen Ultimate");
+    public string MinecraftDirectory => Path.Combine(DataDirectory, "minecraft");
+    public string InstanceDirectory => Smoke ? Path.Combine(MinecraftDirectory, "smoke") : MinecraftDirectory;
+    private static string FindWorkspace()
+    {
+        foreach (var start in new[] { Environment.CurrentDirectory, AppContext.BaseDirectory })
+            for (var dir = new DirectoryInfo(start); dir != null; dir = dir.Parent)
+                if (Directory.Exists(Path.Combine(dir.FullName, "simple_controller_support")) &&
+                    Directory.Exists(Path.Combine(dir.FullName, "splitscreen_ultimate"))) return dir.FullName;
+        throw new DirectoryNotFoundException("Run from the Splitscreen Minecraft workspace.");
+    }
+    private MinecraftPath Paths(string gameDirectory) => new(gameDirectory) {
+        Library = Path.Combine(MinecraftDirectory, "libraries"), Versions = Path.Combine(MinecraftDirectory, "versions"),
+        Assets = Path.Combine(MinecraftDirectory, "assets"), Runtime = Path.Combine(MinecraftDirectory, "runtime")
+    };
+
+    public async Task<PreparedLaunch> Prepare(MinecraftConfiguration configuration, CancellationToken cancellation)
+    {
+        var target = configuration.Target;
+        target.Validate();
+        string gameDir = configuration.GameDirectory(InstanceDirectory);
+        Directory.CreateDirectory(gameDir);
+        var artifacts = new RequiredModArtifacts(Workspace, PackHttp.Shared);
+        if (configuration.Pack == null && target == MinecraftTarget.Default)
+            StageLegacyMods(gameDir, artifacts);
+        else
+            await Task.Run(() => new RequiredMods(artifacts).Prepare(gameDir, target, cancellation), cancellation);
+        StageOptions(gameDir);
+
+        var installer = new MinecraftLauncher(Paths(MinecraftDirectory));
+        string id;
+        if (target.Loader == ModLoader.Fabric) {
+            id = $"fabric-loader-{target.LoaderVersion}-{target.GameVersion}";
+            string directory = Path.Combine(installer.MinecraftPath.Versions, id);
+            string versionFile = Path.Combine(directory, id + ".json");
+            if (!File.Exists(versionFile)) {
+                string profile = await http.GetStringAsync(
+                    $"https://meta.fabricmc.net/v2/versions/loader/{target.GameVersion}/{target.LoaderVersion}/profile/json", cancellation);
+                if (JsonNode.Parse(profile)?["id"]?.GetValue<string>() != id)
+                    throw new InvalidDataException("Fabric Meta returned a different loader profile than requested.");
+                Directory.CreateDirectory(directory);
+                string temporary = versionFile + ".tmp";
+                try {
+                    await File.WriteAllTextAsync(temporary, profile, cancellation);
+                    File.Move(temporary, versionFile);
+                } finally {
+                    if (File.Exists(temporary)) File.Delete(temporary);
+                }
+            }
+        } else {
+            id = await new NeoForgeInstaller(installer).Install(target.GameVersion, target.LoaderVersion,
+                new NeoForgeInstallOptions { SkipIfAlreadyInstalled = true, CancellationToken = cancellation });
+        }
+        await installer.InstallAsync(id, cancellation);
+        return new PreparedLaunch(configuration, gameDir, id);
+    }
+
+    public async Task<Process> Launch(PlayerInstance instance, PreparedLaunch prepared, string session, int port, CancellationToken cancellation)
+    {
+        string gameDir = prepared.GameDirectory;
+        string playerName = instance.Profile?.Name ?? throw new InvalidOperationException("Choose a profile before launching Minecraft.");
+        var launcher = new MinecraftLauncher(Paths(gameDir));
+        var properties = new[] { $"-Dsplitscreen.session={session}", $"-Dsplitscreen.instance={instance.Id}",
+            $"-Dsplitscreen.slot={instance.Slot}", $"-Dsplitscreen.role={(instance.Slot == 1 ? "main" : "guest")}",
+            $"-Dsplitscreen.port={port}", $"-Dsplitscreen.token={instance.Token}", $"-Dsplitscreen.controller={instance.Route}" };
+        if (Smoke) {
+            properties = properties.Append("-Dsplitscreen.smoke=true").ToArray();
+            if (prepared.Configuration.Pack != null) properties = properties.Append("-Dsplitscreen.smoke.pack=true").ToArray();
+        }
+
+        Process process;
+        // Process preparation also updates CmlLib's shared version metadata.
+        await installLock.WaitAsync(cancellation);
+        try
+        {
+            cancellation.ThrowIfCancellationRequested();
+            process = await launcher.CreateProcessAsync(prepared.VersionId, new MLaunchOption {
+                Session = MSession.CreateOfflineSession(playerName), MaximumRamMb = prepared.Configuration.MaximumRamMb,
+                ScreenWidth = 960, ScreenHeight = 540, FullScreen = false,
+                ExtraJvmArguments = properties.Select(p => new MArgument(p))
+            });
+        }
+        finally { installLock.Release(); }
+        cancellation.ThrowIfCancellationRequested();
+        process.StartInfo.WorkingDirectory = gameDir;
+        process.StartInfo.RedirectStandardOutput = process.StartInfo.RedirectStandardError = true;
+        process.StartInfo.UseShellExecute = false;
+        process.StartInfo.Environment.Remove(ModpackImporter.CurseForgeKeyVariable);
+        string logs = Path.Combine(DataDirectory, Smoke ? "minecraft/smoke/launcher-logs" : "launcher-logs", session);
+        Directory.CreateDirectory(logs);
+        var log = new StreamWriter(Path.Combine(logs, $"player{instance.Slot}-{instance.Id}.log"), false) { AutoFlush = true };
+        object logLock = new();
+        void Log(string? value) { if (value != null) lock (logLock) { try { log.WriteLine(value); } catch (ObjectDisposedException) { } } }
+        process.OutputDataReceived += (_, e) => Log(e.Data); process.ErrorDataReceived += (_, e) => Log(e.Data);
+        process.EnableRaisingEvents = true;
+        process.Exited += (_, _) => { lock (logLock) log.Dispose(); };
+        bool started = false;
+        try {
+            cancellation.ThrowIfCancellationRequested();
+            started = process.Start();
+            if (!started) throw new InvalidOperationException("Minecraft did not start.");
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            return process;
+        }
+        catch {
+            if (started && !process.HasExited) process.Kill(true);
+            log.Dispose();
+            process.Dispose();
+            throw;
+        }
+    }
+    private static void StageLegacyMods(string gameDir, RequiredModArtifacts artifacts)
+    {
+        string cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".gradle", "caches", "modules-2", "files-2.1");
+        string Cached(string group, string artifact, string version) {
+            string root = Path.Combine(cache, group, artifact, version);
+            return (Directory.Exists(root) ? Directory.EnumerateFiles(root, artifact + "-" + version + ".jar", SearchOption.AllDirectories).FirstOrDefault() : null)
+                ?? throw new FileNotFoundException($"Missing cached {artifact} {version}; build the Fabric mods first.");
+        }
+        string[] jars = {
+            artifacts.WorkspaceJar(RequiredModArtifacts.Controller, ModLoader.Fabric),
+            artifacts.WorkspaceJar(RequiredModArtifacts.Splitscreen, ModLoader.Fabric),
+            Cached("dev.architectury", "architectury-fabric", "13.0.11"),
+            Cached("net.fabricmc.fabric-api", "fabric-api", "0.116.17+1.21.1") };
+        foreach (string jar in jars) if (!File.Exists(jar)) throw new FileNotFoundException("Build the prototype first: " + jar);
+        string mods = Path.Combine(gameDir, "mods"); Directory.CreateDirectory(mods);
+        string[] managed = { "simple_controller_support", "splitscreen_ultimate", "architectury", "fabric-api" };
+        foreach (string old in Directory.EnumerateFiles(mods, "*.jar")) {
+            using var zip = ZipFile.OpenRead(old); var metadata = zip.GetEntry("fabric.mod.json"); if (metadata == null) continue;
+            using var reader = new StreamReader(metadata.Open());
+            string? id = JsonNode.Parse(reader.ReadToEnd())?["id"]?.GetValue<string>();
+            if (id != null && managed.Contains(id)) { reader.Dispose(); zip.Dispose(); File.Delete(old); }
+        }
+        foreach (string jar in jars) File.Copy(jar, Path.Combine(mods, Path.GetFileName(jar)), true);
+    }
+
+    private static void StageOptions(string gameDir)
+    {
+        string options = Path.Combine(gameDir, "options.txt");
+        var settings = File.Exists(options) ? File.ReadAllLines(options) : Array.Empty<string>();
+        if (Smoke) {
+            settings = settings.Where(l => !l.StartsWith("renderDistance:") && !l.StartsWith("simulationDistance:") && !l.StartsWith("maxFps:"))
+                .Concat(new[] { "renderDistance:4", "simulationDistance:5", "maxFps:30" }).ToArray();
+        }
+        File.WriteAllLines(options, settings.Where(l => !l.StartsWith("fullscreen:") && !l.StartsWith("onboardAccessibility:"))
+            .Append("fullscreen:false").Append("onboardAccessibility:false"));
+    }
+}

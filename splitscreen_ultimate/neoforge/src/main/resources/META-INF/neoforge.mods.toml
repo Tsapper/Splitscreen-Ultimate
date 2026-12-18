@@ -11,6 +11,9 @@ description = '''
 Client-side foundation for coordinating local splitscreen Minecraft instances.
 '''
 
+[modproperties.splitscreen_ultimate]
+ipc_protocol = 3
+
 [[dependencies.splitscreen_ultimate]]
 modId = "neoforge"
 type = "required"

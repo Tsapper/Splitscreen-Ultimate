@@ -1,4 +1,5 @@
-﻿using Avalonia;
+using Splitscreen_Ultimate.UI.Shell;
+using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 

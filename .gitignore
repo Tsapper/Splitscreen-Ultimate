@@ -20,6 +20,11 @@ Thumbs.db
 **/run/
 /Splitscreen Ultimate/minecraft/
 /Splitscreen Ultimate/player[1-4]/
+/Splitscreen Ultimate/profiles.json
+/Splitscreen Ultimate/profiles.json.*.tmp
+/Splitscreen Ultimate/instances.json
+/Splitscreen Ultimate/instances.json.*.tmp
+/Splitscreen Ultimate/launcher-logs/
 *.log
 hs_err_pid*
 replay_pid*

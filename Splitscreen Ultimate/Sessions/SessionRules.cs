@@ -1,31 +1,16 @@
 using System;
-using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 
-namespace Splitscreen_Ultimate;
+namespace Splitscreen_Ultimate.Sessions;
 
-public sealed class Instance
-{
-    public int Slot { get; init; }
-    public string Id { get; } = Guid.NewGuid().ToString();
-    public string Token { get; } = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-    public string Route { get; init; } = "";
-    public string Request { get; init; } = "";
-    public Process? Process { get; set; }
-    public IpcPeer? Peer { get; set; }
-    public IntPtr Hwnd { get; set; }
-    public bool Embedded { get; set; }
-    public bool InputActive { get; set; }
-    public bool WorldReady { get; set; }
-    public bool ControllerConnected { get; set; }
-    public string Status { get; set; } = "Launching";
-    public long CreatedAt { get; } = Environment.TickCount64;
-    public long StartedAt { get; set; }
-}
-public readonly record struct Tile(int Row, int Column, int Rows, int Columns);
 public static class SessionRules
 {
+    public const int ProtocolVersion = 3;
+    public static bool MatchesProfileAcknowledgment(PlayerInstance instance, JsonObject message) =>
+        instance.Slot > 1 && instance.Process == null && instance.ClosingSince == null && instance.ProfileAccepted is { Task.IsCompleted: false } &&
+        message["slot"]?.GetValue<int>() == instance.Slot && message["request"]?.GetValue<string>() == instance.Request &&
+        message["profileId"]?.GetValue<string>() == instance.Profile?.Id.ToString();
     public static bool IsCurrentWorld(long incoming, long current, bool active) => active && incoming == current;
     public static Tile[] Layout(int count) => count switch {
         1 => new[] { new Tile(0, 0, 2, 2) },
@@ -33,8 +18,8 @@ public static class SessionRules
         3 => new[] { new Tile(0, 0, 1, 2), new Tile(1, 0, 1, 1), new Tile(1, 1, 1, 1) },
         4 => new[] { new Tile(0, 0, 1, 1), new Tile(0, 1, 1, 1), new Tile(1, 0, 1, 1), new Tile(1, 1, 1, 1) },
         _ => throw new ArgumentOutOfRangeException(nameof(count)) };
-    public static bool Authenticates(JsonObject hello, string session, Instance instance) {
-        try { return hello["type"]?.GetValue<string>() == "hello" && hello["version"]?.GetValue<int>() == 1 &&
+    public static bool Authenticates(JsonObject hello, string session, PlayerInstance instance) {
+        try { return hello["type"]?.GetValue<string>() == "hello" && hello["version"]?.GetValue<int>() == ProtocolVersion &&
             hello["session"]?.GetValue<string>() == session && hello["instance"]?.GetValue<string>() == instance.Id &&
             hello["slot"]?.GetValue<int>() == instance.Slot &&
             CryptographicOperations.FixedTimeEquals(System.Text.Encoding.UTF8.GetBytes(hello["token"]!.GetValue<string>()),

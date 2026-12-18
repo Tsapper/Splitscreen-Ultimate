@@ -14,7 +14,7 @@ Simple Controller Support works independently of the launcher and splitscreen mo
 
 ## Status
 
-The integrated project is a four-player prototype. The launcher currently installs Fabric; both mods also build for NeoForge. Native window embedding requires Windows. See [validation results and remaining manual checks](validation/RESULTS.md).
+The integrated project is a four-player prototype. The Windows launcher imports CurseForge `.zip` and Modrinth `.mrpack` archives for Minecraft 1.21.1 with Fabric or NeoForge. See [validation results and remaining manual checks](validation/RESULTS.md).
 
 ## Build and run
 
@@ -35,8 +35,8 @@ dotnet run --project 'Splitscreen Ultimate.csproj'
 Pop-Location
 ```
 
-Build the controller mod first: the splitscreen mod resolves its artifacts through local Maven. The launcher stages the built Fabric mods and dependencies from local build outputs and the Gradle cache. Its first run downloads Minecraft, Fabric, and Java runtime files.
+Build the controller mod first so the splitscreen mod can resolve its artifacts through local Maven. The launcher uses the workspace builds for missing copies of Splitscreen Ultimate and Simple Controller Support. Initial launch downloads Minecraft, the selected loader, and Java runtime files as needed.
 
-Start the launcher, then press A on a controller to claim player one. Additional unassigned controllers pressing A launch guests. Guests automatically join when the main player enters a singleplayer world. Leaving the world hides guests and retains their processes for the next world.
+Choose a profile and select a saved instance or **Import modpack**. After Minecraft starts, press A on a controller to claim player one. Additional unassigned controllers pressing A can join the main player's singleplayer world. Closing the host world closes the guest processes.
 
 See [PROTOTYPE.md](PROTOTYPE.md) for setup, controls, build order, IPC contracts, tests, and limitations. Game downloads, player directories, saves, logs, and build outputs stay local and are excluded from Git.

@@ -8,6 +8,7 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import tsapper.splitscreen_ultimate.client.session.LaunchConfig;
+import tsapper.splitscreen_ultimate.client.session.SessionClient;
 
 @Mixin(Window.class)
 public abstract class WindowMixin {
@@ -21,5 +22,17 @@ public abstract class WindowMixin {
     @Inject(method = "<init>", at = @At("TAIL"))
     private void su$hideReusedWindow(CallbackInfo ci) {
         if (LaunchConfig.guest()) GLFW.glfwHideWindow(window);
+    }
+
+    @Inject(method = "toggleFullScreen", at = @At("HEAD"), cancellable = true)
+    private void su$toggleLauncherFullscreen(CallbackInfo ci) {
+        if (!LaunchConfig.enabled()) return;
+        if (SessionClient.INSTANCE != null) SessionClient.INSTANCE.toggleFullscreen();
+        ci.cancel();
+    }
+
+    @Inject(method = "setWindowed", at = @At("HEAD"), cancellable = true)
+    private void su$keepLauncherGeometry(int width, int height, CallbackInfo ci) {
+        if (SessionClient.INSTANCE != null) ci.cancel();
     }
 }

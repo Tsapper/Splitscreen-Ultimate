@@ -9,6 +9,7 @@ public final class Players {
         public final String route = UUID.randomUUID().toString();
         public UUID physical;
         public String request = "";
+        public String profileId = "", name = "";
         public String status = "Waiting";
         public boolean launched, ready, world;
         private Player(int slot, UUID physical) { this.slot = slot; this.physical = physical; }
@@ -42,6 +43,20 @@ public final class Players {
         if (player == null || !player.request.equals(request)) return false;
         if (!success) players.remove(slot); else player.launched = true;
         return true;
+    }
+    public boolean selectProfile(int slot, String request, String profileId, String name) {
+        Player player = players.get(slot);
+        if (slot == 1 || player == null || player.launched || !player.request.equals(request)
+                || !name.matches("[A-Za-z0-9_]{3,16}")) return false;
+        try { UUID.fromString(profileId); } catch (IllegalArgumentException e) { return false; }
+        if (players.values().stream().anyMatch(p -> p != player && (p.name.equalsIgnoreCase(name) || p.profileId.equals(profileId)))) return false;
+        player.profileId = profileId; player.name = name;
+        return true;
+    }
+    public boolean remove(int slot, String request) {
+        Player player = players.get(slot);
+        if (slot == 1 || player == null || !player.request.equals(request)) return false;
+        players.remove(slot); return true;
     }
     public void remove(int slot) { if (slot != 1) players.remove(slot); }
 }

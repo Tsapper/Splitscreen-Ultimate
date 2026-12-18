@@ -15,6 +15,11 @@ public abstract class MinecraftSessionMixin {
     }
     @Inject(method = "disconnect(Lnet/minecraft/client/gui/screens/Screen;Z)V", at = @At("HEAD"))
     private void su$leavingWorld(net.minecraft.client.gui.screens.Screen next, boolean keepResourcePacks, CallbackInfo ci) {
-        if (SessionClient.INSTANCE != null) SessionClient.INSTANCE.beforeDisconnect();
+        if (SessionClient.INSTANCE != null) SessionClient.INSTANCE.beforeDisconnect(next);
+    }
+
+    @Inject(method = "setScreen", at = @At("HEAD"), cancellable = true)
+    private void su$ignoreObsoleteJoinError(net.minecraft.client.gui.screens.Screen screen, CallbackInfo ci) {
+        if (SessionClient.INSTANCE != null && SessionClient.INSTANCE.isObsoleteJoinError(screen)) ci.cancel();
     }
 }

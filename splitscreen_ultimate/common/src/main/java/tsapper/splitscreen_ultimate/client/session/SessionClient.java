@@ -14,6 +14,8 @@ import org.lwjgl.glfw.GLFWNativeWin32;
 import tsapper.simple_controller_support.api.*;
 import tsapper.simple_controller_support.client.controller.ControllerButton;
 import tsapper.splitscreen_ultimate.SplitscreenUltimateMod;
+import tsapper.splitscreen_ultimate.mixin.ConnectScreenAccessor;
+import tsapper.splitscreen_ultimate.mixin.DisconnectedScreenAccessor;
 import java.util.*;
 
 public final class SessionClient {
@@ -24,11 +26,14 @@ public final class SessionClient {
     private IpcClient ipc;
     private ExternalController external;
     private IntegratedServer world;
-    private long generation, sequence, lastSequence = -1, connectingSince;
-    private int targetPort;
-    private boolean registered, connecting, joined, active, shutdown;
-    private boolean leavingWorld;
+    private long generation, attempt, sequence, lastSequence = -1, connectingSince;
+    private boolean registered, clientReady, joined, active, shutdown;
+    private boolean guestLeaving, smokeTimeout;
+    private ConnectScreen connector;
+    private GuestReturnScreen joinParent;
+    private boolean leavingWorld, retryHosting;
     private volatile Set<String> guestNames = Set.of();
+    private final InputGate inputGate = new InputGate();
     private final Map<Integer, ControllerSnapshot> sent = new HashMap<>();
     private final Map<Integer, Long> sentAt = new HashMap<>();
     private final Map<Integer, Boolean> connectedControllers = new HashMap<>();
@@ -36,7 +41,8 @@ public final class SessionClient {
     private List<String> statusLines = List.of();
     private final PrototypeSmoke smoke;
     private final Set<Integer> observedInput = new HashSet<>();
-    private long observedGeneration = -1;
+    private long observedAttempt;
+    private static final class GuestReturnScreen extends TitleScreen {}
 
     public SessionClient(LaunchConfig config) {
         this.config = config;
@@ -44,6 +50,7 @@ public final class SessionClient {
         smoke = config.main() && Boolean.getBoolean("splitscreen.smoke") ? new PrototypeSmoke() : null;
         INSTANCE = this;
         ControllerSupport.disable();
+        ControllerSupport.setPhysicalInputEnabled(false);
         if (!config.main()) {
             ControllerSupport.setPhysicalInputEnabled(false);
             external = ControllerSupport.registerExternalController("Assigned local player " + config.slot());
@@ -78,7 +85,8 @@ public final class SessionClient {
                 leavingWorld = false;
             }
             IntegratedServer current = mc.level != null && mc.player != null ? mc.getSingleplayerServer() : null;
-            if (current != world) {
+            if (current != world || retryHosting) {
+                retryHosting = false;
                 generation++;
                 observedInput.clear();
                 LocalWorld.clear();
@@ -89,41 +97,55 @@ public final class SessionClient {
                 if (world != null) try {
                     int port = LocalWorld.open(world);
                     event.addProperty("active", true); event.addProperty("port", port); error = "";
-                } catch (Exception exception) { error = "Local hosting: " + exception.getMessage(); }
+                } catch (Exception exception) {
+                    error = "Local hosting: " + exception.getMessage();
+                    event.addProperty("error", error);
+                }
                 ipc.send(event);
             }
         } else {
-            if (connecting && mc.level != null && mc.player != null && mc.getOverlay() == null
-                    && !(mc.screen instanceof ReceivingLevelScreen)) {
-                connecting = false; joined = true;
-                sendGeneration("worldReady");
-            } else if (connecting && (mc.screen instanceof DisconnectedScreen || System.nanoTime() - connectingSince > 45_000_000_000L)) {
-                connecting = false; joined = false;
-                error = Component.translatable("splitscreen_ultimate.join_failed").getString();
-                JsonObject failed = IpcClient.message("joinFailed"); failed.addProperty("generation", generation);
-                failed.addProperty("error", error); ipc.send(failed);
-            }
-            if (joined && (mc.level == null || mc.player == null)) {
-                joined = active = false; ControllerSupport.disable(); external.clear(); sendGeneration("guestLeft");
-            }
+            tickGuest();
+        }
+    }
+
+    private void tickGuest() {
+        if (!clientReady && mc.isGameLoadFinished() && mc.getOverlay() == null) {
+            clientReady = true;
+            ipc.send(IpcClient.message("clientReady"));
+        }
+        if (connector == null || guestLeaving) return;
+        var connection = ((ConnectScreenAccessor) connector).su$connection();
+        // Exercise cancellation and retry on a real connection, without waiting 45 seconds in the fixture.
+        if (mc.screen instanceof DisconnectedScreen disconnected) {
+            String reason = disconnectReason(disconnected);
+            if (joined) guestLeft(reason); else guestFailed(reason);
+        } else if (joined) {
+            if (connection == null || !connection.isConnected() || mc.getConnection() == null) guestLeft(null);
+        } else if (!smokeTimeout && connection != null && connection.isConnected() && mc.getConnection() != null
+                && mc.getConnection().getConnection() == connection && mc.level != null
+                && mc.getOverlay() == null && mc.screen == null) {
+            joined = true;
+            ipc.send(attemptMessage("worldReady"));
+        } else if (System.nanoTime() - connectingSince > (smokeTimeout ? 2_000_000_000L : 45_000_000_000L)) {
+            guestFailed(Component.translatable("splitscreen_ultimate.join_timeout").getString());
         }
     }
 
     private void input(ControllerFrame frame) {
         if (!registered) return;
         if (!config.main()) {
-            if (Boolean.getBoolean("splitscreen.smoke") && active && frame.controllerInputActive() && observedGeneration != generation
+            if (Boolean.getBoolean("splitscreen.smoke") && active && frame.controllerInputActive() && observedAttempt != attempt
                     && frame.controllers().stream().anyMatch(c -> c.info().connectionId().equals(external.connectionId())
                     && c.down().contains(ControllerButton.A))) {
-                observedGeneration = generation;
-                var observed = IpcClient.message("inputObserved"); observed.addProperty("generation", generation); ipc.send(observed);
+                observedAttempt = attempt;
+                ipc.send(attemptMessage("inputObserved"));
             }
             return;
         }
         Set<UUID> ids = new HashSet<>();
         for (var device : frame.controllers()) ids.add(device.info().connectionId());
         players.disconnected(ids);
-        for (var device : frame.controllers()) if (device.pressed().contains(ControllerButton.A)) {
+        for (var device : frame.controllers()) if (!inputGate.blocked() && device.pressed().contains(ControllerButton.A)) {
             Players.Player player = players.claim(device.info().connectionId());
             if (player == null) continue;
             player.status = "Controller connected";
@@ -132,11 +154,10 @@ public final class SessionClient {
                 JsonObject request = IpcClient.message("launch");
                 request.addProperty("slot", player.slot); request.addProperty("route", player.route);
                 request.addProperty("request", player.request); ipc.send(request);
+                inputGate.blockLocally(); applyInputPolicy();
             }
         }
-        Set<String> names = new HashSet<>();
         for (Players.Player player : players.all()) {
-            if (player.slot > 1) names.add("player" + player.slot);
             boolean connected = player.physical != null;
             if (!Objects.equals(connectedControllers.put(player.slot, connected), connected)) {
                 JsonObject event = IpcClient.message("controllerStatus");
@@ -144,7 +165,7 @@ public final class SessionClient {
             }
             // Waiting/initializing guests cannot consume input. Avoid building a stale input backlog
             // while native embedding or resource loading temporarily occupies the launcher's UI thread.
-            if (player.slot == 1 || player.physical == null || !player.world) continue;
+            if (inputGate.blocked() || player.slot == 1 || player.physical == null || !player.world) continue;
             var device = frame.controllers().stream().filter(c -> c.info().connectionId().equals(player.physical)).findFirst().orElse(null);
             if (device == null) continue;
             long now = System.nanoTime();
@@ -154,13 +175,14 @@ public final class SessionClient {
                 message.addProperty("slot", player.slot); message.addProperty("route", player.route);
                 message.addProperty("sequence", ++sequence);
                 message.addProperty("generation", generation);
+                message.addProperty("epoch", inputGate.epoch());
                 message.add("sample", IpcClient.GSON.toJsonTree(new ControllerSample(device.axes(), device.down())));
                 ipc.send(message); sent.put(player.slot, device); sentAt.put(player.slot, now);
                 if (Boolean.getBoolean("splitscreen.smoke") && device.pressed().contains(ControllerButton.A))
                     SplitscreenUltimateMod.LOGGER.info("SPLITSCREEN_SMOKE forwarding A to player {}", player.slot);
             }
         }
-        guestNames = Set.copyOf(names);
+        refreshGuestNames();
     }
 
     private void receive(JsonObject message) {
@@ -168,12 +190,41 @@ public final class SessionClient {
         try {
             String type = message.get("type").getAsString();
             switch (type) {
+                case "inputGate" -> {
+                    long epoch = message.get("epoch").getAsLong();
+                    boolean blocked = message.get("blocked").getAsBoolean();
+                    if (!inputGate.apply(epoch, blocked)) break;
+                    sent.clear(); sentAt.clear();
+                    if (external != null) external.clear();
+                    applyInputPolicy();
+                    if (blocked) mc.mouseHandler.releaseMouse();
+                    var reply = IpcClient.message("inputGateApplied");
+                    reply.addProperty("epoch", epoch); reply.addProperty("blocked", blocked); ipc.send(reply);
+                }
+                case "profileSelected" -> {
+                    if (!config.main()) break;
+                    int slot = message.get("slot").getAsInt();
+                    String request = message.get("request").getAsString();
+                    String id = message.get("profileId").getAsString();
+                    String name = message.get("name").getAsString();
+                    if (mc.getUser().getName().equalsIgnoreCase(name) || !players.selectProfile(slot, request, id, name)) break;
+                    refreshGuestNames();
+                    var reply = IpcClient.message("profileAccepted");
+                    reply.addProperty("slot", slot); reply.addProperty("request", request); reply.addProperty("profileId", id); ipc.send(reply);
+                }
                 case "registered" -> registered = true;
                 case "inputObserved" -> {
                     if (smoke != null && message.get("generation").getAsLong() == generation)
                         observedInput.add(message.get("slot").getAsInt());
                 }
-                case "shutdown" -> { shutdown = true; ControllerSupport.disable(); if (external != null) external.close(); ipc.close(); mc.stop(); }
+                case "shutdown" -> {
+                    shutdown = true;
+                    ControllerSupport.disable();
+                    if (external != null) { cancelConnector(); external.close(); }
+                    ipc.close();
+                    mc.stop();
+                }
+                case "retryHosting" -> retryHosting = config.main() && world != null && LocalWorld.host == null;
                 case "launchResult" -> {
                     if (config.main()) {
                         int slot = message.get("slot").getAsInt();
@@ -181,11 +232,15 @@ public final class SessionClient {
                         if (players.launchResult(slot, message.get("request").getAsString(), ok) && !ok) {
                             error = message.get("error").getAsString();
                             connectedControllers.remove(slot);
+                            refreshGuestNames();
                         }
                     }
                 }
                 case "guestExited" -> {
-                    int slot = message.get("slot").getAsInt(); players.remove(slot);
+                    int slot = message.get("slot").getAsInt();
+                    if (!players.remove(slot, message.get("request").getAsString())) break;
+                    refreshGuestNames();
+                    observedInput.remove(slot);
                     connectedControllers.remove(slot); sent.remove(slot); sentAt.remove(slot);
                 }
                 case "status" -> {
@@ -205,32 +260,27 @@ public final class SessionClient {
                     statusLines = List.copyOf(lines);
                 }
                 case "connect" -> {
-                    if (config.main()) break;
+                    if (config.main() || !clientReady || guestLeaving) break;
                     long next = message.get("generation").getAsLong();
-                    if (next < generation || (next == generation && (connecting || joined))) break;
-                    generation = next; targetPort = message.get("port").getAsInt();
-                    ControllerSupport.disable(); external.clear(); active = joined = false;
-                    cancelConnecting();
-                    if (mc.level != null) mc.level.disconnect();
-                    mc.disconnect();
-                    ConnectScreen.startConnecting(new TitleScreen(), mc,
-                            ServerAddress.parseString("127.0.0.1:" + targetPort),
-                            new ServerData("Local splitscreen", "127.0.0.1:" + targetPort, ServerData.Type.LAN), false, null);
-                    connecting = true; connectingSince = System.nanoTime();
+                    long nextAttempt = message.get("attempt").getAsLong();
+                    if (next < generation || nextAttempt <= attempt) break;
+                    generation = next;
+                    attempt = nextAttempt;
+                    smokeTimeout = Boolean.getBoolean("splitscreen.smoke") && message.has("smokeTimeout")
+                            && message.get("smokeTimeout").getAsBoolean();
+                    startGuestJoin(message.get("port").getAsInt());
                 }
-                case "disconnect" -> {
-                    if (config.main() || message.get("generation").getAsLong() < generation) break;
-                    generation = message.get("generation").getAsLong();
-                    connecting = joined = active = false; ControllerSupport.disable(); external.clear();
-                    cancelConnecting();
-                    if (mc.level != null) mc.level.disconnect();
-                    mc.disconnect(new TitleScreen());
+                case "smokeDisconnect" -> {
+                    if (!config.main() && Boolean.getBoolean("splitscreen.smoke") && joined && mc.level != null) {
+                        mc.level.disconnect();
+                        mc.disconnect(new TitleScreen());
+                    }
                 }
                 case "activate" -> {
-                    if (!config.main() && message.get("generation").getAsLong() == generation) {
+                    if (!config.main() && currentAttempt(message)) {
                         active = message.get("enabled").getAsBoolean() && joined;
                         external.clear();
-                        if (active) ControllerSupport.assign(external.connectionId()); else ControllerSupport.disable();
+                        applyInputPolicy();
                     }
                 }
                 case "controllerStatus" -> {
@@ -239,7 +289,7 @@ public final class SessionClient {
                     } else error = "";
                 }
                 case "input" -> {
-                    if (config.main() || !active || message.get("generation").getAsLong() != generation
+                    if (config.main() || !active || !inputGate.permits(message.get("epoch").getAsLong()) || !currentAttempt(message)
                             || !config.route().equals(message.get("route").getAsString())) break;
                     long seq = message.get("sequence").getAsLong(); if (seq <= lastSequence) break;
                     lastSequence = seq;
@@ -255,21 +305,128 @@ public final class SessionClient {
             if (!config.main()) { ControllerSupport.disable(); external.clear(); }
         }
     }
-    private void sendGeneration(String type) { var event = IpcClient.message(type); event.addProperty("generation", generation); ipc.send(event); }
+    private void refreshGuestNames() {
+        var names = new HashSet<String>();
+        for (var player : players.all()) if (player.slot > 1 && !player.name.isEmpty()) names.add(player.name);
+        guestNames = Set.copyOf(names);
+    }
+    private void applyInputPolicy() {
+        ControllerSupport.setPhysicalInputEnabled(config.main() && !inputGate.blocked());
+        if (inputGate.blocked()) { ControllerSupport.disable(); return; }
+        if (config.main()) {
+            var player = players.get(1);
+            if (player.physical != null) ControllerSupport.assign(player.physical); else ControllerSupport.disable();
+        } else if (active && joined) ControllerSupport.assign(external.connectionId());
+        else ControllerSupport.disable();
+    }
+    private void startGuestJoin(int port) {
+        if (connector != null || joined) leaveGuest();
+        error = "";
+        lastSequence = -1;
+        joinParent = new GuestReturnScreen();
+        String address = LaunchConfig.LOOPBACK + ":" + port;
+        try {
+            ConnectScreen.startConnecting(joinParent, mc, ServerAddress.parseString(address),
+                    new ServerData("Local splitscreen", address, ServerData.Type.LAN), false, null);
+            if (!(mc.screen instanceof ConnectScreen screen)) throw new IllegalStateException("Connection screen did not open");
+            connector = screen;
+            connectingSince = System.nanoTime();
+            ipc.send(attemptMessage("worldLoading"));
+        } catch (Exception exception) {
+            SplitscreenUltimateMod.LOGGER.error("Could not start guest join", exception);
+            guestFailed(exception.getMessage());
+        }
+    }
+
+    private void guestFailed(String reason) {
+        var message = attemptMessage("joinFailed");
+        error = reason == null || reason.isBlank()
+                ? Component.translatable("splitscreen_ultimate.join_failed").getString() : reason;
+        message.addProperty("error", error);
+        ipc.send(message);
+        leaveGuest();
+    }
+
+    private void guestLeft(String reason) {
+        guestLeaving = true;
+        joined = active = false;
+        ControllerSupport.disable();
+        external.clear();
+        var message = attemptMessage("guestLeft");
+        message.addProperty("error", reason == null
+                ? Component.translatable("splitscreen_ultimate.guest_left").getString() : reason);
+        ipc.send(message);
+    }
+
+    private static String disconnectReason(DisconnectedScreen screen) {
+        return ((DisconnectedScreenAccessor) screen).su$details().reason().getString();
+    }
+
+    private void leaveGuest() {
+        joined = active = false;
+        joinParent = null;
+        ControllerSupport.disable();
+        external.clear();
+        cancelConnector();
+        if (mc.level != null) mc.level.disconnect();
+        mc.disconnect(new GenericMessageScreen(Component.translatable("splitscreen_ultimate.waiting_for_host")));
+    }
+
+    private void cancelConnector() {
+        ConnectScreen screen = connector;
+        connector = null;
+        if (screen == null) return;
+        synchronized (screen) {
+            var access = (ConnectScreenAccessor) screen;
+            access.su$setAborted(true);
+            var future = access.su$channelFuture();
+            if (future != null) {
+                future.cancel(false);
+                future.channel().close();
+            }
+            var connection = access.su$connection();
+            if (connection != null) connection.disconnect(ConnectScreen.ABORT_CONNECTION);
+        }
+    }
+
+    public boolean isObsoleteJoinError(Screen screen) {
+        return screen instanceof DisconnectedScreen
+                && ((DisconnectedScreenAccessor) screen).su$parent() instanceof GuestReturnScreen parent
+                && parent != joinParent;
+    }
+
+    private JsonObject attemptMessage(String type) {
+        var message = IpcClient.message(type);
+        message.addProperty("generation", generation);
+        message.addProperty("attempt", attempt);
+        return message;
+    }
+    private boolean currentAttempt(JsonObject message) {
+        return message.get("generation").getAsLong() == generation && message.get("attempt").getAsLong() == attempt;
+    }
     private void drawError(GuiGraphics graphics) {
-        if (config.main() || error.isEmpty() || mc.font == null) return;
+        if (config.main() || mc.font == null) return;
         int width = mc.getWindow().getGuiScaledWidth();
+        if (!joined && connector != null && mc.screen instanceof ConnectScreen) {
+            graphics.drawCenteredString(mc.font, Component.translatable("splitscreen_ultimate.loading_world"),
+                    width / 2, 12, 0xFFFFFF);
+        }
+        if (error.isEmpty()) return;
         int height = mc.getWindow().getGuiScaledHeight();
         var lines = mc.font.split(Component.literal(error), Math.max(40, width - 32));
         int top = height / 2 - lines.size() * 5;
         graphics.fill(8, top - 8, width - 8, top + lines.size() * 10 + 6, 0xCC000000);
         for (var line : lines) { graphics.drawString(mc.font, line, (width - mc.font.width(line)) / 2, top, 0xFFFFFF); top += 10; }
     }
-    private void cancelConnecting() { if (mc.screen instanceof ConnectScreen screen) screen.onClose(); }
     public boolean expectedGuest(String name) { return guestNames.contains(name); }
-    public void beforeDisconnect() {
-        if (!config.main() || world == null || ipc == null) return;
+    public void beforeDisconnect(Screen next) {
+        if (!config.main()) {
+            if (joined && !shutdown) guestLeft(next instanceof DisconnectedScreen screen ? disconnectReason(screen) : null);
+            return;
+        }
+        if (world == null || ipc == null) return;
         generation++; world = null; leavingWorld = true; observedInput.clear(); LocalWorld.clear();
+        retryHosting = false;
         var event = IpcClient.message("world"); event.addProperty("generation", generation);
         event.addProperty("active", false); ipc.send(event);
     }
@@ -281,13 +438,21 @@ public final class SessionClient {
             var published = IpcClient.message("lanPublished"); published.addProperty("port", port); ipc.send(published);
         } catch (java.io.IOException e) { throw new IllegalStateException(e); }
     }
+    boolean hasGuest(int slot) { return players.get(slot) != null; }
+    boolean hasGuests() { return players.all().size() > 1; }
+    void smokeDisconnectGuest(int slot) {
+        var message = IpcClient.message("smokeDisconnect");
+        message.addProperty("slot", slot);
+        ipc.send(message);
+    }
     public List<String> statusLines() { return statusLines; }
     public String error() { return error; }
     public boolean main() { return config.main(); }
     public boolean mainHasController() { return players.get(1).physical != null; }
-    public void retry() {
+    public boolean suppressFocusPause() { return inputGate.blocked() || !config.main() || mainHasController(); }
+    void retry() {
         error = "";
         if (registered) ipc.send(IpcClient.message("retry"));
-        if (config.main() && world != null && LocalWorld.host == null) world = null;
     }
+    public void toggleFullscreen() { if (registered) ipc.send(IpcClient.message("toggleFullscreen")); }
 }

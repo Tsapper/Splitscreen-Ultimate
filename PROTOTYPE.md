@@ -1,7 +1,7 @@
 # Four-player splitscreen prototype
 
-This is a Windows launcher with one Minecraft 1.21.1 process per local player. The launcher
-currently installs Fabric. Both Minecraft mods also build for NeoForge.
+This is a Windows launcher with one Minecraft 1.21.1 process per local player. Plain instances
+use Fabric. Modpack imports support Fabric and NeoForge.
 
 ## Build and run
 
@@ -24,41 +24,100 @@ Local Maven coordinates are `tsapper.simple_controller_support:simple_controller
 `simple_controller_support-fabric`, and `simple_controller_support-neoforge`, version `1.1.0`.
 Republish before rebuilding the consumer after controller API changes.
 
-The launcher must run from this workspace (or its own build output). It stages both built
-Fabric mods, Architectury 13.0.11, and Fabric API 0.116.17+1.21.1 from the Gradle cache.
-Missing artifacts produce an error before launch. Minecraft/Fabric/runtime files are downloaded
-on the first run. Internet access is required for initial installation.
+The launcher must run from this workspace or its build output. Plain instances stage both built
+Fabric mods, Architectury 13.0.11, and Fabric API 0.116.17+1.21.1 from the Gradle cache. Imported
+packs use the corresponding Fabric or NeoForge output JARs when either first-party mod is missing.
+Rebuild Splitscreen Ultimate to include the IPC protocol marker for imported packs. Initial
+installation downloads Minecraft, its loader, and any missing imported-pack dependencies.
 
-The primary game directory remains `Splitscreen Ultimate/player1`; guests use `player2` through
-`player4`. Shared downloads live in `Splitscreen Ultimate/minecraft`. Usernames are stable offline
-names `player1` through `player4`. Other installed mods are retained; managed copies of these four
-mod dependencies are replaced. Existing worlds are not migrated or overwritten.
+Every player in a session uses the selected configuration's game directory. The default preserves
+`Splitscreen Ultimate/minecraft/game`; added configurations use
+`Splitscreen Ultimate/minecraft/instances/<configuration-id>/game`. Shared downloads live under
+`Splitscreen Ultimate/minecraft`. Saved configurations live in launcher `instances.json` with stable
+IDs, names and per-player memory limits (1024–16384 MB, in 512 MB steps). Creating/editing metadata
+does not launch Java or download Minecraft. Version 1 configurations retain the Minecraft
+1.21.1/Fabric 0.19.5 default when read. Version 2 also saves the selected loader and pack information.
+All guests inherit the prepared loader and game directory. Profiles are saved atomically in launcher `profiles.json` with
+stable IDs and names; a profile currently determines only the offline Minecraft username.
+Names use 3–16 ASCII letters, digits, or underscores and must be unique regardless of capitalization.
+Unreadable profile data is reported without overwriting it. Profiles in starting/running/closing
+instances remain reserved; controller disconnection retains the profile. Rename/delete are deferred.
+The old launcher-level `player1`–`player4` directories were deleted once at the user's request.
+There is no startup migration or recurring deletion. Concurrent Minecraft options/log writes are
+an accepted prototype limitation. Other installed mods are retained; managed dependencies and
+initial options are staged once before main startup. Launcher console logs are separate under
+`launcher-logs/<session>/player<slot>-<instance>.log`.
+
+## Importing a modpack
+
+- After choosing your profile, select **Import modpack** and open a Modrinth `.mrpack` or a
+  CurseForge `.zip`. Review the loader and memory per player, then confirm. Fabric packs with
+  older loader pins ask to use Fabric Loader 0.19.5.
+- For a CurseForge manifest with file references, set an approved
+  `SPLITSCREEN_CURSEFORGE_API_KEY` in the launcher environment. If an exact file is unavailable
+  from CurseForge and Modrinth, the importer shows its official file page and accepts a
+  hash-matching copy from your Downloads folder or installed CurseForge profile.
+- Select **Launch** when ready. The launcher preserves compatible pack JARs and fills in missing
+  Architectury API, Splitscreen Ultimate, Simple Controller Support, and Fabric API on Fabric.
+  Resolve incompatible or duplicate copies identified by launch preflight, then retry.
+- To run the automated two-player join and controller smoke check on a test pack, add
+  `"--smoke-modpack=C:\path\to\test.mrpack"` after `--prototype-smoke-test`. Its imported
+  configuration, game data and test worlds live under `minecraft/smoke`. Use an archive that can
+  install without manual entries. The fixture also accepts a CurseForge ZIP.
 
 ## Playing
 
-- Start the launcher: only player one launches and fills the game area.
+- Start the launcher: a centered profile picker appears before any Minecraft process or download.
+  Select a saved profile or create one, then choose **Continue** to open the instance library.
+  Select the default or an added instance, optionally configure its name/memory, then choose
+  **Launch** to start player one. **Back to profiles** releases the startup profile reservation.
+  Startup and loading screens are ordinary launcher pages; native game hosts are hidden beneath them.
 - Player one initially uses keyboard/mouse. The first controller to press A claims player one;
-  release controls to neutral before using it. Other unassigned controllers pressing A launch guests.
-- Guests load invisibly. When player one enters a singleplayer world, they connect automatically
-  through its private local TCP listener. Only connected guests appear and accept controller input.
+  release controls to neutral before using it. Other unassigned controllers pressing A open profile
+  selection for a new guest. Profiles already in use are unavailable. **Cancel** releases the pending
+  guest reservation. Reclaiming an existing player's controller keeps its profile without a picker.
+- Any SDL3 gamepad or mouse can use the launcher menu. D-pad/left stick navigate through Avalonia
+  XYFocus; A confirms and B goes back/cancels. Profile creation includes an on-screen QWERTY keyboard,
+  Shift, digits, underscore, Backspace, Clear, Done, and Back. Physical keyboard typing also works.
+  Duplicate names show “That profile name already exists” and remain editable.
+- Profile menus block all Minecraft controller, keyboard, and mouse input and release held actions.
+  Gameplay resumes after selection/cancellation while a selected guest starts in the background;
+  controllers must return to neutral. Menus ignore controller input when another app is foreground.
+- Guest Minecraft startup happens in the background. When a guest starts joining the host world,
+  its tile opens and shows “Loading world…” and Minecraft's connection/terrain progress.
+  That guest's controller starts working once it enters the world.
+- A transient notification such as “Starting player 2…” appears above the game without taking
+  focus. Notifications are queued and temporarily hidden while launcher menus are open.
 - Two players use top/bottom halves. With three, player one takes the top half and guests take
   the bottom quarters. Four use a 2×2 grid.
-- Leaving a world hides/disables/disconnects guests but keeps their processes ready. Entering
-  another world reconnects them automatically. A failed join stays hidden; use **Retry guests**
-  on the main menu to retry it.
+- A guest who disconnects from the world closes their Minecraft instance. When player one
+  leaves the world, all guest instances close. Once a guest closes, press A on their controller
+  to start a fresh instance. A failed initial join hides the tile and shows the reason in the
+  launcher. Use **Retry guests** on the failure notification while the host world stays open.
+- Use F11 in the launcher, **Toggle launcher fullscreen** in Minecraft's video
+  settings, or Minecraft's fullscreen shortcut. Each game stays fitted to its own tile.
 - A disconnected controller leaves its player in place with released input. An unassigned
   controller pressing A reclaims the lowest disconnected player slot before launching another.
 - The pause menu's **Open to LAN** opens a second, network-facing listener and advertises that
   chosen port. The private local listener and its existing connections stay intact. Before this
-  action the automatic listener is bound only to loopback. Standard LAN behavior applies to
+  action the automatic listener is bound only to IPv4 loopback. Standard LAN behavior applies to
   other devices; the four-player cap applies to local windows.
 - Closing the launcher shuts down its clients, allowing eight seconds for graceful exit before
-  terminating remaining owned processes. A main-instance failure ends the session.
+  terminating remaining owned processes. Quitting Minecraft from player one's main menu or losing
+  the main client's IPC connection also shuts down guests and closes the launcher.
 
-The title panel distinguishes launched processes, IPC-ready instances, and players in the world.
+Transient notifications report player startup, readiness, world loading, joins, controller disconnection,
+closure and errors. Failed-join notifications offer **Retry guests**. There is no persistent top bar;
+game tiles fill the entire launcher client area. Notifications preserve game focus and follow the
+launcher window; fullscreen remains available through F11 and Minecraft's launcher-fullscreen action.
 Guests do not accept physical keyboard/mouse events, even when visible. Simple Controller Support
 alone retains normal standalone selection; Splitscreen Ultimate without session properties does
 not automate anything.
+
+Profile selection uses an owned focus-taking modal window covering the game surface with a centered
+panel and click-blocking backdrop. It is never globally topmost. Player-status notifications remain
+non-activating. Intentional modal/controller focus handoffs do not trigger vanilla's automatic
+focus-loss pause menu; manual pause remains available.
 
 ## Integration contract
 
@@ -66,7 +125,7 @@ The launcher supplies JVM properties `splitscreen.session`, `instance`, `slot` (
 (`main` or `guest`), `port`, `token`, and `controller`. Session/instance IDs and tokens are
 per launch. `controller` is a session routing ID, not a physical-device or GLFW identifier.
 
-The launcher binds IPv4 loopback on an ephemeral port. Protocol version 1 uses UTF-8 JSON
+The launcher binds IPv4 loopback on an ephemeral port. Protocol version 3 uses UTF-8 JSON
 objects separated by newlines, with a 64 KiB line limit. Each client first sends `hello` with
 version/session/instance/slot/token and its Win32 `hwnd` as an unsigned decimal string. The
 launcher validates credentials and window ownership before `registered` and embedding.
@@ -78,11 +137,32 @@ without changing other modules or standalone controller support. See the
 [upstream GLFW event-polling implementation](https://github.com/glfw/glfw/blob/3.3.3/src/win32_window.c).
 
 The main mod owns reservations/controller routing. `launch`/`launchResult` use request IDs;
-`guestExited` frees reservations. `world`, `connect`, `disconnect`, `worldReady`, `guestLeft`,
-`joinFailed`, `activate`, and `input` are guarded by world generations where applicable.
-`input` includes slot, route, sequence, generation, and a `sample` containing enum-named axes
-and held buttons. The launcher forwards input only to the assigned, world-ready guest.
-`controllerStatus`, `status`, `retry`, and `shutdown` handle presentation and lifecycle.
+`guestExited` frees a reservation after the guest process exits or its pending launch is canceled.
+It includes slot/request; stale exits cannot release a replacement. Before guest launch, launcher
+`profileSelected` supplies slot/request/profileId/name. The main validates the pending reservation,
+installs that name in its private-login allowlist, and echoes slot/request/profileId in
+`profileAccepted`. Only then does the launcher start the guest. Status entries include profileId/name.
+
+Every client initially gates physical/controller input. Launcher `inputGate` carries a session-local
+monotonically increasing `epoch` and `blocked`; `inputGateApplied` echoes both after release/policy
+application on the Minecraft thread. New registrations receive the current gate. The launcher
+waits for suspension acknowledgments before enabling menu interaction. The main also suspends
+locally when requesting a guest. Discovery/disconnection tracking continues, but claims and routing
+stop during menus. Guest activation remains a separate world-readiness condition. Input packets
+also carry `epoch`; both launcher and guests reject earlier epochs. Layout updates cannot bypass
+suspension or missing acknowledgments. On resume, main restores its explicit controller/physical
+input policy; guests retain physical-input gating and require normal joined/activated state.
+
+Guest `clientReady` means Minecraft's initial load has finished. The launcher sends `connect`
+for the current `world` once a guest is ready. Each connect also has a per-guest
+`attempt` ID. The guest echoes the generation and attempt in `worldLoading`, `worldReady`,
+`joinFailed`, and `guestLeft`. The launcher shows the tile on `worldLoading` and enables
+controller input via `activate` only after `worldReady` and verified embedding.
+`joinFailed` permits an in-world retry. When an active guest reports `guestLeft`, or the
+host closes its world, the launcher sends `shutdown` to the affected guests and waits for exit.
+`input` from the main mod includes slot, route, sequence, generation, epoch, and a `sample` containing
+enum-named axes and held buttons. The launcher forwards it only to the active guest and adds
+the current attempt. `toggleFullscreen` changes the launcher window state.
 
 Input IO is bounded and off the game thread. External samples expire after 500 ms, releasing
 held input. Neutral input is required on handover/recovery. Short button transitions are queued;
@@ -106,15 +186,19 @@ dotnet run --project Tests/Prototype.Tests.csproj
 dotnet run --project "Splitscreen Ultimate.csproj" -- --prototype-smoke-test
 ```
 
-The fixture creates two uniquely named `splitscreen-smoke-*` worlds in player one's saves,
-joins four clients to each, and stops the session. These test saves are retained for inspection.
-It uses flat worlds and reduces rendering distance/frame rate in the managed player profiles to
-keep the four-client check lightweight. It verifies received controller input in every guest and
-checks both private and optional public listener bindings; the public test listener is closed
-when the temporary world closes.
+The fixture creates two uniquely named `splitscreen-smoke-*` worlds under the separate
+`Splitscreen Ultimate/minecraft/smoke/game` directory, shared by the test clients. It uses isolated
+`minecraft/smoke/profiles.json` data and deterministic `SmokePlayer1`–`SmokePlayer4` profiles without
+changing saved user profiles. It starts guests after the first
+world is open, forces one guest timeout and retry, and toggles launcher fullscreen. It then
+disconnects a guest and presses A to launch a replacement in the same world. After the host
+closes the world, it waits for all guests to exit and presses A to join the second world with
+fresh guest processes. It verifies controller input in every guest and
+checks both private and optional public listener bindings. The test saves are retained for inspection.
 It never opens an existing world. Look for `SPLITSCREEN_SMOKE PASS` in
-`player1/launcher-console.log`. Session lifecycle diagnostics are in `prototype-session.log`;
-each player has its own `launcher-console.log` and normal Minecraft logs.
+the main instance's console log under `minecraft/smoke/launcher-logs/<session>/player1-<instance>.log`.
+Session lifecycle diagnostics are in `prototype-session.log`; each smoke process has its own console
+log. Shared Minecraft `logs/latest.log` is not authoritative because concurrent clients write it.
 
 Automated tests cover selection, immutable samples, input transitions/timeouts, reservations,
 capacity, reconnect priority, launch correlation, layouts, authentication, world generations,
@@ -122,6 +206,20 @@ and IPC framing/disconnect. Hardware validation must additionally exercise real 
 held attack/menu-click release, DPI resizing, unplug/reclaim, and access from a second LAN
 device. A successful build alone does not validate mixin targets or native embedding.
 Recorded checks and remaining manual acceptance scenarios are in `validation/RESULTS.md`.
+
+Run `dotnet run --project Tests/NativeOverlay/NativeOverlay.Tests.csproj` from the launcher
+directory for a Windows-only overlay regression without Minecraft. It opens a synthetic native
+surface and checks ownership, z-order, pointer routing, both status buttons, focus preservation,
+wrapped sizing, movement, resize, fullscreen, minimize/restore, reuse, and cleanup.
+It also verifies modal profile selection/creation/reservations/errors, literal underscore keys,
+physical keyboard entry, XYFocus navigation, outside-click capture, foreground input gating,
+and real launcher/SDL startup without starting Minecraft. UI previews are written beneath the
+test output directory in `profile-previews`.
+
+While the smoke fixture runs, `./validation/Inspect-PrototypeWindows.ps1 -Seconds 180` checks
+native window styles, loading visibility, tile boundaries, fullscreen, and the layout after
+world exit. Its test-only interactive overlay fixture verifies native ownership, non-activating tool-window
+styles, stacking above the launcher, and alignment over game tiles covering the full client area.
 
 For an auto-closing NeoForge mixin startup check after the launcher has installed its Java 21 runtime:
 

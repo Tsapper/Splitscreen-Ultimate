@@ -1,5 +1,57 @@
 # Prototype validation — November 19, 2026
 
+## Modpack imports — November 21, 2026
+
+- Launcher regression fixtures passed Modrinth client filtering, override precedence, exact
+  download verification, CurseForge hash fallback and manual recovery, transactional rollback,
+  older Fabric loader confirmation, and required-mod repair without replacing compatible JARs.
+  The tests used simulated CurseForge API responses.
+- The native Windows regression passed controller-menu navigation through modpack review and
+  confirmation. The imported pack was selected in the library before any Minecraft launch.
+- Real two-player sessions passed for a Modrinth Fabric 0.19.5 archive and a CurseForge
+  NeoForge 21.1.248 archive. Both used Minecraft 1.21.1, installed missing required JARs, waited
+  for the guest to join the private IPv4 world after a forced retry, and verified that the
+  guest received routed controller input.
+- The default Fabric instance passed the four-player fixture across two worlds, including
+  guest controller input, same-world guest relaunch, optional LAN, and closing guest processes
+  after each host world ended.
+
+## Shared directory and launcher profiles — November 21, 2026
+
+- Launcher profile/protocol/layout regression passed persistence and stable IDs, trimmed/valid names,
+  case-insensitive duplicates, active reservations/reuse, corrupt-file protection, atomic-save failure,
+  menu neutral arming/repeat, gate acknowledgment ordering, new registration during suspension,
+  stale sample rejection, and stale/canceled profile acknowledgments.
+- Native overlay/profile regression passed at 125% scaling: modal ownership/full-surface backdrop,
+  active-profile exclusion, selection/creation/error handling, Avalonia XYFocus, literal underscore
+  keys, physical keyboard text, Back/Cancel, foreground input gating, resize, disposal, and the
+  existing non-activating status overlay checks. Real launcher startup initialized SDL and showed
+  profile selection without starting a JVM. The real launcher lifecycle also passed serialized
+  pending guest selection, Cancel advancing the queue, reservation/acknowledgment release, and
+  host-world closure canceling active/queued selections without starting any JVM. Preview PNGs
+  are in the native test's output directory.
+- Both mod loader builds passed, with seven common JUnit tests. NeoForge's auto-closing Java 21
+  startup check passed after adding the GameRenderer focus-pause redirect. Manual pause and
+  passive/standalone behavior remain unchanged.
+- Fabric's four-client fixture passed using deterministic SmokePlayer profiles, one shared
+  `minecraft/smoke/game` directory, and isolated profile data. It covered forced timeout/retry,
+  controller input in every guest, guest exit/profile reuse/fresh launch in the same world,
+  closing every guest on host-world exit, fresh launches in a second world, private/public
+  listener scope, fullscreen, and graceful shutdown. All connected clients acknowledged modal
+  suspend/resume epochs when selecting a replacement while other guests were playing.
+- Independent Win32 inspection passed loading visibility, disabled guest HWNDs, owned status
+  overlay styles/z-order, fullscreen, gap-free odd-width layout, and main-only world-exit layout.
+  An initial inspector attempt started after the earlier fixture ended and observed no game
+  states; the concurrent rerun passed.
+- The old launcher-level player1–player4 directories were deleted once after checking no Java
+  or launcher clients were running. Normal profiles use `minecraft/game`; no recurring cleanup
+  or migration was added. Shared Minecraft options/log writes remain intentionally deferred.
+- Real gamepad input/hotplug, held gameplay actions with physical hardware, cross-monitor DPI,
+  and another LAN device still require manual acceptance. SDL initialization and UI navigation
+  were exercised; controller navigation actions in the native test were injected programmatically.
+
+The sections below record earlier prototype behavior and tests before shared profiles.
+
 - Simple Controller Support: Fabric/NeoForge builds and local Maven publication passed. All 14
   JUnit tests passed (standalone/strict/disabled selection, external-source exclusion from fallback,
   stale handles, immutable snapshots, input transitions/coalescing/timeouts, and sample validation).
@@ -26,7 +78,54 @@ DPI changes, and joining from another LAN device remain manual acceptance checks
 checks establish listener scope on this PC; they do not prove a separate device's firewall path.
 Test saves and runtime downloads are retained in the managed player/shared directories.
 
-To independently inspect actual native windows during the opt-in fixture, run
-`./validation/Inspect-PrototypeWindows.ps1` from a second PowerShell. It reads only the current
-test-session JVMs' Win32 visibility/enabled state/geometry, and checks settled four-way equal
-tiles plus main-only visibility after world exit.
+## Guest loading and fullscreen — November 20, 2026
+
+- The launcher regression suite passed join readiness, loading visibility rules, stale attempts,
+  same-world retry, and layout coverage at odd pixel sizes. Both mod loader builds passed.
+- The Fabric fixture launched three guests into an already active world. It forced a timeout,
+  retried in the same world, verified controller input in all guests, and reused the same guest
+  processes in a second world. It entered fullscreen through Minecraft's Video Settings button
+  and restored the launcher through Minecraft's fullscreen shortcut path.
+- The NeoForge development client loaded the new session mixin targets and reached the title
+  screen. This check does not run a NeoForge splitscreen session.
+- Independent Win32 inspection at 125% scaling passed loading visibility, borderless fullscreen,
+  and gap-free layout after restoring to an odd 1,599-pixel width. It also confirmed that guest
+  windows stayed disabled for physical input and hid when the world closed.
+
+Run `./validation/Inspect-PrototypeWindows.ps1 -Seconds 180` from a second PowerShell during
+the fixture to inspect the current test-session JVMs. It checks that the loading tile is visible,
+guest HWNDs stay disabled for physical input, and borderless tiles fit their hosts without gaps
+in fullscreen and after restoring to an odd window width. It also checks main-only visibility
+after world exit.
+
+## Guest disconnection and rejoin — November 20, 2026
+
+- The Windows Fabric fixture disconnected player two from an active world, confirmed that
+  their JVM exited, then pressed A on the same simulated controller. A new JVM joined the
+  same world while the other players stayed connected.
+- Closing the host world shut down all three guests before the next world opened. Fresh A
+  presses launched three new guest JVMs into the next world. Native window inspection also
+  verified the main-only layout after the host world closed.
+
+## Launcher status overlays — November 20, 2026
+
+- The status strip is now an always-visible, opaque black native popup owned by the launcher.
+  Minecraft tiles fill the full client area underneath it; no status row is reserved in the layout.
+- Launcher build and protocol/layout regressions passed. The native overlay regression passed
+  at 125% scaling with a real Avalonia native host and synthetic game child. It checked native
+  ownership, tool-window/non-activation styles, z-order, pointer hit testing inside/outside the
+  strip, both buttons, focus across button-driven fullscreen entry/exit, wrapped text sizing,
+  movement, resize, maximize, fullscreen, minimize/restore, explicit show/hide, HWND reuse,
+  multiple overlays, surface clipping, individual disposal, and cleanup on launcher close.
+- Independent inspection of real Minecraft windows passed overlay ownership/styles/z-order,
+  top-of-client alignment, full-area game tiles, loading visibility, disabled guests, fullscreen,
+  odd-size restoration (1,599 × 899 pixels), and main-only visibility after world exit. Native
+  validation now includes owner and overlay geometry in stability detection to avoid reading
+  halfway through a fullscreen transition.
+- The final unattended Fabric fixture passed both worlds, forced timeout/retry, guest exit and
+  fresh launch in the same world, fresh guest launches in the next world, routed controller
+  input, and graceful session shutdown (`SPLITSCREEN_SMOKE PASS`). An earlier attempt stopped
+  on a transient shared `version_manifest_v2.json` file lock; the clean rerun passed.
+- Cross-monitor DPI transitions still need manual verification. Tests used the available 125%
+  desktop scale. The new test project's first restore could not retrieve NuGet vulnerability
+  metadata in the restricted environment (NU1900); packages restored from the local cache.
