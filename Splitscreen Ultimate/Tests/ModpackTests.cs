@@ -28,9 +28,63 @@ internal static class ModpackTests
             await Modrinth(root, check);
             await CurseForge(root, check);
             await Preflight(root, check);
-            Console.WriteLine("Passed: Modrinth and CurseForge import, manual recovery, rollback, loader checks and non-destructive mod repair.");
+            await BundledUpdates(root, check);
+            Console.WriteLine("Passed: Modrinth and CurseForge import, manual recovery, rollback, loader checks, non-destructive mod repair and bundled updates for both loaders.");
         } finally {
             Directory.Delete(root, true);
+        }
+    }
+
+    private static async Task BundledUpdates(string root, Action<bool, string> check)
+    {
+        string bundle = Path.Combine(root, "bundled-mods");
+        using var client = new HttpClient(new TestHandler(_ => throw new InvalidOperationException("Unexpected download")));
+        var artifacts = new RequiredModArtifacts(null, new PackHttp(client), bundle);
+        var prepare = new RequiredMods(artifacts);
+        foreach (var loader in new[] { ModLoader.Fabric, ModLoader.NeoForge }) {
+            string game = Path.Combine(root, $"packaged-{loader}");
+            string mods = Path.Combine(game, "mods");
+            string controller = Path.Combine(mods, "simple_controller_support.jar");
+            string splitscreen = Path.Combine(mods, "old-splitscreen.jar");
+            string architecture = Path.Combine(mods, "pack-architectury.jar");
+            string bundledController = artifacts.FirstPartyJar(RequiredModArtifacts.Controller, loader);
+            string bundledSplitscreen = artifacts.FirstPartyJar(RequiredModArtifacts.Splitscreen, loader);
+            var target = loader == ModLoader.Fabric ? MinecraftTarget.Default : new MinecraftTarget("1.21.1", loader, "21.1.248");
+            if (loader == ModLoader.Fabric) {
+                FabricJar(controller, RequiredModArtifacts.Controller, "1.1.0");
+                FabricJar(splitscreen, RequiredModArtifacts.Splitscreen, "1.0.0", 2);
+                FabricJar(architecture, RequiredModArtifacts.Architectury, "13.0.12");
+                FabricJar(Path.Combine(mods, "pack-fabric-api.jar"), RequiredModArtifacts.FabricApi, "0.116.17+1.21.1");
+                FabricJar(bundledController, RequiredModArtifacts.Controller, "1.1.0", dependencies: new { minecraft = "~1.21.1" });
+                FabricJar(bundledSplitscreen, RequiredModArtifacts.Splitscreen, "1.0.0", 2);
+            } else {
+                NeoJar(controller, RequiredModArtifacts.Controller, "1.1.0");
+                NeoJar(splitscreen, RequiredModArtifacts.Splitscreen, "1.0.0", 2);
+                NeoJar(architecture, RequiredModArtifacts.Architectury, "13.0.12");
+                NeoJar(bundledController, RequiredModArtifacts.Controller, "1.2.0");
+                NeoJar(bundledSplitscreen, RequiredModArtifacts.Splitscreen, "1.0.0", 2);
+            }
+            string save = Path.Combine(game, "saves", "world.dat");
+            Directory.CreateDirectory(Path.GetDirectoryName(save)!);
+            File.WriteAllText(save, "world data");
+            byte[] oldController = File.ReadAllBytes(controller);
+            byte[] oldSplitscreen = File.ReadAllBytes(splitscreen);
+            byte[] oldArchitecture = File.ReadAllBytes(architecture);
+            await Expect<InvalidDataException>(() => prepare.Prepare(game, target, default), "IPC version 3");
+            check(File.ReadAllBytes(controller).SequenceEqual(oldController) && File.ReadAllBytes(splitscreen).SequenceEqual(oldSplitscreen),
+                $"{loader} invalid bundled mod leaves both installed mods intact");
+            if (loader == ModLoader.Fabric) FabricJar(bundledSplitscreen, RequiredModArtifacts.Splitscreen, "1.0.0", 3);
+            else NeoJar(bundledSplitscreen, RequiredModArtifacts.Splitscreen, "1.0.0", 3);
+            await prepare.Prepare(game, target, default);
+            check(File.ReadAllBytes(controller).SequenceEqual(File.ReadAllBytes(bundledController)) &&
+                File.ReadAllBytes(Path.Combine(mods, "splitscreen_ultimate.jar")).SequenceEqual(File.ReadAllBytes(bundledSplitscreen)) && !File.Exists(splitscreen),
+                $"{loader} replaces both first-party mods with the bundled bytes, including unchanged version numbers");
+            check(File.ReadAllBytes(architecture).SequenceEqual(oldArchitecture) && File.ReadAllText(save) == "world data",
+                $"{loader} update preserves imported dependencies and world data");
+            string backups = Path.Combine(game, "splitscreen-mod-backups");
+            check(Directory.GetFiles(backups, "*.jar", SearchOption.AllDirectories).Length == 2, "Previous mod files are preserved outside the active mods directory");
+            await prepare.Prepare(game, target, default);
+            check(Directory.GetFiles(backups, "*.jar", SearchOption.AllDirectories).Length == 2, "Unchanged bundled mods are not replaced again");
         }
     }
 

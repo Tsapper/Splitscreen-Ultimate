@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using Splitscreen_Ultimate.Configurations;
@@ -33,6 +34,19 @@ internal sealed class RequiredMods(RequiredModArtifacts artifacts)
                 throw new InvalidDataException($"{Path.GetFileName(providers[0].Key)} must contain one {target.Loader} definition for {id}.");
             picked.Add(id, matching[0]);
         }
+        var replaced = new List<string>();
+        if (artifacts.IsBundled) {
+            foreach (string id in required.Where(RequiredModArtifacts.IsFirstParty)) {
+                string bundled = artifacts.FirstPartyJar(id, target.Loader);
+                if (!File.Exists(bundled)) throw new FileNotFoundException($"The installed release is missing {id} for {target.Loader}.");
+                if (!picked.TryGetValue(id, out var current) || SameContents(current.File, bundled)) continue;
+                // Never remove an archive that also provides another mod.
+                if (RequiredModMetadata.Read(current.File, null).Any(mod => mod.Id != id))
+                    throw new InvalidDataException($"{Path.GetFileName(current.File)} includes other mods. Separate {id} before updating it.");
+                picked.Remove(id);
+                replaced.Add(current.File);
+            }
+        }
         CheckCompatibility(picked, target);
         string[] missing = required.Where(id => !picked.ContainsKey(id)).ToArray();
         if (missing.Length == 0) return;
@@ -41,6 +55,7 @@ internal sealed class RequiredMods(RequiredModArtifacts artifacts)
         Directory.CreateDirectory(staging);
         var staged = new List<(string Source, string Destination)>();
         var copied = new List<string>();
+        var archived = new List<(string Original, string Backup)>();
         try {
             foreach (string id in missing) {
                 string file = await artifacts.Stage(id, target.Loader, staging, cancellation);
@@ -51,18 +66,39 @@ internal sealed class RequiredMods(RequiredModArtifacts artifacts)
                 staged.Add((file, Path.Combine(mods, Path.GetFileName(file))));
             }
             CheckCompatibility(picked, target);
+            foreach (var (_, destination) in staged)
+                if (File.Exists(destination) && !replaced.Contains(destination, StringComparer.OrdinalIgnoreCase))
+                    throw new IOException($"The existing file {Path.GetFileName(destination)} conflicts with a required mod.");
+            if (replaced.Count > 0) {
+                // Keep old pack-supplied and managed JARs out of the active mods directory.
+                string backups = Path.Combine(game, "splitscreen-mod-backups", Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(backups);
+                foreach (string original in replaced) {
+                    cancellation.ThrowIfCancellationRequested();
+                    string backup = Path.Combine(backups, Path.GetFileName(original));
+                    File.Move(original, backup);
+                    archived.Add((original, backup));
+                }
+            }
             foreach (var (source, destination) in staged) {
                 cancellation.ThrowIfCancellationRequested();
-                if (File.Exists(destination)) throw new IOException($"The existing file {Path.GetFileName(destination)} conflicts with a required mod.");
                 File.Move(source, destination);
                 copied.Add(destination);
             }
         } catch {
             foreach (string path in copied) File.Delete(path);
+            foreach (var (original, backup) in archived) File.Move(backup, original);
             throw;
         } finally {
             Directory.Delete(staging, recursive: true);
         }
+    }
+
+    private static bool SameContents(string left, string right)
+    {
+        using var first = File.OpenRead(left);
+        using var second = File.OpenRead(right);
+        return first.Length == second.Length && SHA256.HashData(first).SequenceEqual(SHA256.HashData(second));
     }
 
     private static void CheckCompatibility(Dictionary<string, RequiredModMetadata> installed, MinecraftTarget target)

@@ -24,16 +24,21 @@ Local Maven coordinates are `tsapper.simple_controller_support:simple_controller
 `simple_controller_support-fabric`, and `simple_controller_support-neoforge`, version `1.1.0`.
 Republish before rebuilding the consumer after controller API changes.
 
-The launcher must run from this workspace or its build output. Plain instances stage both built
+The development launcher runs from this workspace or its build output. Plain instances stage both built
 Fabric mods, Architectury 13.0.11, and Fabric API 0.116.17+1.21.1 from the Gradle cache. Imported
 packs use the corresponding Fabric or NeoForge output JARs when either first-party mod is missing.
 Rebuild Splitscreen Ultimate to include the IPC protocol marker for imported packs. Initial
 installation downloads Minecraft, its loader, and any missing imported-pack dependencies.
+The Windows installer and update process are documented in [README.md](README.md). Installed builds
+bundle both first-party mods for both loaders, download missing third-party dependencies and keep all
+runtime data under `%LOCALAPPDATA%\SplitscreenUltimateData`. Updates are offered at startup and the
+matching first-party JARs are staged before the selected configuration launches.
 
-Every player in a session uses the selected configuration's game directory. The default preserves
+Every player in a session uses the selected configuration's game directory. In the workspace the default preserves
 `Splitscreen Ultimate/minecraft/game`; added configurations use
 `Splitscreen Ultimate/minecraft/instances/<configuration-id>/game`. Shared downloads live under
-`Splitscreen Ultimate/minecraft`. Saved configurations live in launcher `instances.json` with stable
+`Splitscreen Ultimate/minecraft`. Installed builds use the same relative paths within their data directory.
+Saved configurations live in launcher `instances.json` with stable
 IDs, names and per-player memory limits (1024–16384 MB, in 512 MB steps). Creating/editing metadata
 does not launch Java or download Minecraft. Version 1 configurations retain the Minecraft
 1.21.1/Fabric 0.19.5 default when read. Version 2 also saves the selected loader and pack information.
@@ -57,9 +62,9 @@ initial options are staged once before main startup. Launcher console logs are s
   `SPLITSCREEN_CURSEFORGE_API_KEY` in the launcher environment. If an exact file is unavailable
   from CurseForge and Modrinth, the importer shows its official file page and accepts a
   hash-matching copy from your Downloads folder or installed CurseForge profile.
-- Select **Launch** when ready. The launcher preserves compatible pack JARs and fills in missing
+- Select **Launch** when ready. The launcher preserves compatible third-party pack JARs and fills in missing
   Architectury API, Splitscreen Ultimate, Simple Controller Support, and Fabric API on Fabric.
-  Resolve incompatible or duplicate copies identified by launch preflight, then retry.
+  Installed builds also replace outdated first-party JARs with their bundled copies. Resolve incompatible or duplicate copies identified by launch preflight, then retry.
 - To run the automated two-player join and controller smoke check on a test pack, add
   `"--smoke-modpack=C:\path\to\test.mrpack"` after `--prototype-smoke-test`. Its imported
   configuration, game data and test worlds live under `minecraft/smoke`. Use an archive that can

@@ -24,17 +24,19 @@ public sealed class Launcher
         .FirstOrDefault(argument => argument.StartsWith("--smoke-modpack=", StringComparison.Ordinal))?["--smoke-modpack=".Length..];
     private readonly SemaphoreSlim installLock = new(1);
     private readonly HttpClient http = new();
-    public string Workspace { get; } = FindWorkspace();
-    public string DataDirectory => Path.Combine(Workspace, "Splitscreen Ultimate");
+    private readonly string? workspace = FindWorkspace();
+    public string DataDirectory => workspace == null
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SplitscreenUltimateData")
+        : Path.Combine(workspace, "Splitscreen Ultimate");
     public string MinecraftDirectory => Path.Combine(DataDirectory, "minecraft");
     public string InstanceDirectory => Smoke ? Path.Combine(MinecraftDirectory, "smoke") : MinecraftDirectory;
-    private static string FindWorkspace()
+    private static string? FindWorkspace()
     {
-        foreach (var start in new[] { Environment.CurrentDirectory, AppContext.BaseDirectory })
-            for (var dir = new DirectoryInfo(start); dir != null; dir = dir.Parent)
-                if (Directory.Exists(Path.Combine(dir.FullName, "simple_controller_support")) &&
-                    Directory.Exists(Path.Combine(dir.FullName, "splitscreen_ultimate"))) return dir.FullName;
-        throw new DirectoryNotFoundException("Run from the Splitscreen Minecraft workspace.");
+        if (Directory.Exists(Path.Combine(AppContext.BaseDirectory, "bundled-mods"))) return null;
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
+            if (Directory.Exists(Path.Combine(dir.FullName, "simple_controller_support")) &&
+                Directory.Exists(Path.Combine(dir.FullName, "splitscreen_ultimate"))) return dir.FullName;
+        return null;
     }
     private MinecraftPath Paths(string gameDirectory) => new(gameDirectory) {
         Library = Path.Combine(MinecraftDirectory, "libraries"), Versions = Path.Combine(MinecraftDirectory, "versions"),
@@ -47,8 +49,9 @@ public sealed class Launcher
         target.Validate();
         string gameDir = configuration.GameDirectory(InstanceDirectory);
         Directory.CreateDirectory(gameDir);
-        var artifacts = new RequiredModArtifacts(Workspace, PackHttp.Shared);
-        if (configuration.Pack == null && target == MinecraftTarget.Default)
+        var artifacts = new RequiredModArtifacts(workspace, PackHttp.Shared,
+            workspace == null ? Path.Combine(AppContext.BaseDirectory, "bundled-mods") : null);
+        if (!artifacts.IsBundled && configuration.Pack == null && target == MinecraftTarget.Default)
             StageLegacyMods(gameDir, artifacts);
         else
             await Task.Run(() => new RequiredMods(artifacts).Prepare(gameDir, target, cancellation), cancellation);

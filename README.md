@@ -16,6 +16,32 @@ Simple Controller Support works independently of the launcher and splitscreen mo
 
 The integrated project is a four-player prototype. The Windows launcher imports CurseForge `.zip` and Modrinth `.mrpack` archives for Minecraft 1.21.1 with Fabric or NeoForge. See [validation results and remaining manual checks](validation/RESULTS.md).
 
+## Install and update on Windows
+
+Download `SplitscreenUltimate-<version>-Setup.exe` from [GitHub Releases](https://github.com/Tsapper/Splitscreen-Ultimate/releases) and run it. The Inno Setup wizard lets you choose the installation directory and whether to create a desktop shortcut. Its default is `%LOCALAPPDATA%\Programs\Splitscreen Ultimate`. This is a per-user installation, so the chosen directory must be writable by your Windows account. The installer includes .NET and both first-party mods for Fabric and NeoForge. Minecraft, Java and any missing third-party mod dependencies are downloaded when launching an instance.
+
+The installed launcher checks for updates each time it starts using NetSparkle. Choose **Update and restart** to download the signed installer and upgrade the existing installation, or **Later** to continue playing. Updates reuse the directory selected at installation and restart the launcher when complete. Each update includes the matching controller and splitscreen mod builds. The next time an instance starts, its first-party mod files are brought into sync with the installed application, including imported modpacks.
+
+Profiles, instance configurations, saves, mods and logs are stored under `%LOCALAPPDATA%\SplitscreenUltimateData`, separate from the application installation. This directory also survives uninstalling and reinstalling the application. Old first-party JARs replaced in an instance are retained in its `splitscreen-mod-backups` directory.
+
+If you previously ran the launcher from a source checkout, close both launchers and copy `profiles.json`, `instances.json`, `minecraft/` and `launcher-logs/` from the checkout's `Splitscreen Ultimate/` directory to `%LOCALAPPDATA%\SplitscreenUltimateData` before starting to use the installed launcher. Copy only files that exist, and use an empty destination to avoid overwriting existing installed data. The development launcher continues using its original checkout data.
+
+If you installed the earlier experimental Velopack setup, close it and run the new Inno Setup installer once. Both use the same data directory, so the new launcher can open the previous profiles and instances. You can remove the older Velopack application through Windows Settings before installing the new one.
+
+## Create an installer release
+
+On Windows with PowerShell 7, the .NET 10 SDK, a compatible JDK and Inno Setup installed, run from the repository root:
+
+```powershell
+& 'Splitscreen Ultimate/Packaging/Build-Installer.ps1' -Version 1.0.0
+```
+
+This builds both mods, runs the launcher tests, publishes a self-contained Windows x64 build and creates the installer and signed NetSparkle appcast in `out/installer/inno-releases/<version>/`. Use `-CompilerPath` to specify an alternative `ISCC.exe` if needed.
+
+For GitHub distribution, commit the release code and push a new `vMAJOR.MINOR.PATCH` tag. The [release workflow](.github/workflows/release.yml) builds and publishes a stable GitHub Release with the full installer, `appcast.xml`, and its signature. Each release must use a new, increasing version number. The GitHub public release assets provide the update feed, so users need no GitHub credentials.
+
+NetSparkle verifies the appcast and installer using the Ed25519 public key in `Packaging/UpdatePublicKey.txt`. The GitHub Actions secret `NETSPARKLE_PRIVATE_KEY` holds the matching private key. Local builds use `SPARKLE_PRIVATE_KEY` from the environment or the ignored `out/update-signing/NetSparkle_Ed25519.priv` file. Preserve a secure backup of this private key for future releases. Windows Authenticode signing is currently unconfigured.
+
 ## Build and run
 
 Install the .NET 10 SDK and a JDK supported by the bundled Gradle wrappers; the mods target Java 21. In PowerShell, run these commands from the repository root:
@@ -35,7 +61,7 @@ dotnet run --project 'Splitscreen Ultimate.csproj'
 Pop-Location
 ```
 
-Build the controller mod first so the splitscreen mod can resolve its artifacts through local Maven. The launcher uses the workspace builds for missing copies of Splitscreen Ultimate and Simple Controller Support. Initial launch downloads Minecraft, the selected loader, and Java runtime files as needed.
+Build the controller mod first so the splitscreen mod can resolve its artifacts through local Maven. The development launcher uses the workspace builds for missing copies of Splitscreen Ultimate and Simple Controller Support. Initial launch downloads Minecraft, the selected loader, and Java runtime files as needed.
 
 Choose a profile and select a saved instance or **Import modpack**. After Minecraft starts, press A on a controller to claim player one. Additional unassigned controllers pressing A can join the main player's singleplayer world. Closing the host world closes the guest processes.
 

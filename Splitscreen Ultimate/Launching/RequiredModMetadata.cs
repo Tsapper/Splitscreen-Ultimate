@@ -16,7 +16,7 @@ internal sealed record ModRequirement(string Id, string[] Versions, bool Prohibi
 internal sealed record RequiredModMetadata(
     string File, string Id, ModLoader? Loader, string Version, int? Protocol, bool Client, ModRequirement[] Dependencies)
 {
-    public static IEnumerable<RequiredModMetadata> Read(string path, ISet<string> required)
+    public static IEnumerable<RequiredModMetadata> Read(string path, ISet<string>? required)
     {
         try {
             using var jar = ZipFile.OpenRead(path);
@@ -34,12 +34,12 @@ internal sealed record RequiredModMetadata(
         }
     }
 
-    private static RequiredModMetadata? ReadFabric(string path, ZipArchiveEntry entry, ISet<string> required)
+    private static RequiredModMetadata? ReadFabric(string path, ZipArchiveEntry entry, ISet<string>? required)
     {
         using var json = ParseFabricJson(ReadText(entry));
         var root = json.RootElement;
         string id = root.Text("id");
-        if (!required.Contains(id)) return null;
+        if (required != null && !required.Contains(id)) return null;
         int? protocol = root.TryGetProperty("custom", out var custom) &&
             custom.TryGetProperty("splitscreen:ipc_protocol", out var value) && value.TryGetInt32(out int number) ? number : null;
         var dependencies = FabricDependencies(root, "depends", false).Concat(FabricDependencies(root, "breaks", true)).ToArray();
@@ -82,12 +82,12 @@ internal sealed record RequiredModMetadata(
     }
 
     private static IEnumerable<RequiredModMetadata> ReadToml(
-        string path, ZipArchive jar, ZipArchiveEntry entry, ModLoader? loader, ISet<string> required)
+        string path, ZipArchive jar, ZipArchiveEntry entry, ModLoader? loader, ISet<string>? required)
     {
         var root = Toml.ToModel(ReadText(entry));
         foreach (var mod in Get<TomlTableArray>(root, "mods") ?? []) {
             string? id = Get<string>(mod, "modId");
-            if (id == null || !required.Contains(id)) continue;
+            if (id == null || required != null && !required.Contains(id)) continue;
             string version = Get<string>(mod, "version") ?? "1";
             if (version == "${file.jarVersion}" && jar.GetEntry("META-INF/MANIFEST.MF") is { } manifest)
                 version = Regex.Match(ReadText(manifest), @"(?m)^Implementation-Version: ([^\r\n]+)").Groups[1].Value.Trim();

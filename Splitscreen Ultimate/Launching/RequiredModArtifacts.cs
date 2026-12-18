@@ -7,12 +7,19 @@ using Splitscreen_Ultimate.Configurations;
 
 namespace Splitscreen_Ultimate.Launching;
 
-internal sealed class RequiredModArtifacts(string workspace, PackHttp http)
+internal sealed class RequiredModArtifacts(string? workspace, PackHttp http, string? bundledDirectory = null)
 {
     public const string Controller = "simple_controller_support";
     public const string Splitscreen = "splitscreen_ultimate";
     public const string Architectury = "architectury";
     public const string FabricApi = "fabric-api";
+    public bool IsBundled => bundledDirectory != null;
+
+    public static bool IsFirstParty(string id) => id is Controller or Splitscreen;
+
+    public string FirstPartyJar(string id, ModLoader loader) => bundledDirectory == null
+        ? WorkspaceJar(id, loader)
+        : Path.Combine(bundledDirectory, loader == ModLoader.Fabric ? "fabric" : "neoforge", id + ".jar");
 
     public string WorkspaceJar(string id, ModLoader loader)
     {
@@ -22,16 +29,17 @@ internal sealed class RequiredModArtifacts(string workspace, PackHttp http)
             _ => throw new ArgumentException($"No workspace build for {id}.", nameof(id))
         };
         string platform = loader == ModLoader.Fabric ? "fabric" : "neoforge";
-        return Path.Combine(workspace, id, platform, "build", "libs", $"{id}-{platform}-{version}.jar");
+        return Path.Combine(workspace!, id, platform, "build", "libs", $"{id}-{platform}-{version}.jar");
     }
 
     public async Task<string> Stage(string id, ModLoader loader, string staging, CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
-        if (id is Controller or Splitscreen) {
-            string source = WorkspaceJar(id, loader);
+        if (IsFirstParty(id)) {
+            string source = FirstPartyJar(id, loader);
             if (!File.Exists(source))
-                throw new FileNotFoundException($"Build the {loader} mod in {id} with gradlew.bat build. Missing {Path.GetFileName(source)}.");
+                throw new FileNotFoundException(IsBundled ? $"The installed release is missing {id} for {loader}. Reinstall Splitscreen Ultimate."
+                    : $"Build the {loader} mod in {id} with gradlew.bat build. Missing {Path.GetFileName(source)}.");
             string destination = Path.Combine(staging, Path.GetFileName(source));
             using var input = File.OpenRead(source);
             using var output = new FileStream(destination, FileMode.CreateNew);

@@ -89,10 +89,20 @@ public partial class MainWindow : Window
             host.HandleChanged += (_, _) => QueueNativeLayout();
             host.HandleDestroying += parent => DetachWindow(slot, parent);
         }
-        Loaded += (_, _) => {
+        Loaded += async (_, _) => {
             try {
                 launcher = new Launcher();
+                Directory.CreateDirectory(launcher.DataDirectory);
                 Record("Session started");
+                try { menuInput = new MenuControllerInput(this, () => menus.Current); }
+                catch (Exception e) { launchError = e.Message; Record("Menu controller initialization failed: " + e.Message); }
+                if (!Smoke && LauncherUpdates.IsInstalled()) {
+                    using var updateManager = LauncherUpdates.Create(() => Dispatcher.UIThread.Post(Close));
+                    var updateMenu = new UpdateMenu(updateManager, lifetime.Token);
+                    menus.ShowPage(updateMenu);
+                    await updateMenu.Run();
+                }
+                if (stopping) return;
                 server = new IpcServer((peer, message) => Dispatcher.UIThread.InvokeAsync(() => Receive(peer, message)).GetTask(),
                     peer => Dispatcher.UIThread.Post(() => PeerClosed(peer)));
                 watchdog.Tick += (_, _) => CheckInstances(); watchdog.Start();
@@ -115,11 +125,10 @@ public partial class MainWindow : Window
                     menus.ShowPage(instanceLibrary);
                 };
                 instanceLibrary.BackRequested += BackToProfiles;
-                try { menuInput = new MenuControllerInput(this, () => menus.Current); }
-                catch (Exception e) { launchError = e.Message; Record("Menu controller initialization failed: " + e.Message); }
                 var main = new PlayerInstance { Slot = 1 }; instances.Add(1, main);
                 QueueProfile(main);
-            } catch (Exception e) { notifications.Show(e.Message); Record("Startup failed: " + e.Message); }
+            } catch (OperationCanceledException) when (stopping) { }
+            catch (Exception e) { notifications.Show(e.Message); Record("Startup failed: " + e.Message); }
         };
         Closed += (_, _) => notifications.Dispose();
         Closing += async (_, e) => {
