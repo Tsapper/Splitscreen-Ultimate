@@ -58,7 +58,8 @@ instances remain reserved; controller disconnection retains the profile. Rename/
 The old launcher-level `player1`–`player4` directories were deleted once at the user's request.
 There is no startup migration or recurring deletion. Concurrent Minecraft options/log writes are
 an accepted prototype limitation. Other installed mods are retained; managed dependencies and
-initial options are staged once before main startup. Launcher console logs are separate under
+initial options are staged once before main startup, including `tutorialStep:none` to disable
+Minecraft's keyboard/mouse beginner tutorial for all local players. Launcher console logs are separate under
 `launcher-logs/<session>/player<slot>-<instance>.log`.
 
 ## Importing a modpack

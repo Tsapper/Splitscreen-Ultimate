@@ -184,7 +184,8 @@ public sealed class Launcher
             settings = settings.Where(l => !l.StartsWith("renderDistance:") && !l.StartsWith("simulationDistance:") && !l.StartsWith("maxFps:"))
                 .Concat(new[] { "renderDistance:4", "simulationDistance:5", "maxFps:30" }).ToArray();
         }
-        File.WriteAllLines(options, settings.Where(l => !l.StartsWith("fullscreen:") && !l.StartsWith("onboardAccessibility:"))
-            .Append("fullscreen:false").Append("onboardAccessibility:false"));
+        File.WriteAllLines(options, settings.Where(l => !l.StartsWith("fullscreen:") &&
+            !l.StartsWith("onboardAccessibility:") && !l.StartsWith("tutorialStep:"))
+            .Append("fullscreen:false").Append("onboardAccessibility:false").Append("tutorialStep:none"));
     }
 }
