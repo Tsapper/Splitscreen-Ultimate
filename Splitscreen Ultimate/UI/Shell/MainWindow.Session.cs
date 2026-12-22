@@ -106,7 +106,13 @@ public partial class MainWindow
                     LayoutWindows(); BroadcastStatus(); break;
                 case "controllerStatus" when sender.Slot == 1:
                     if (instances.TryGetValue(message["slot"]!.GetValue<int>(), out var owner)) {
-                        owner.ControllerConnected = message["connected"]!.GetValue<bool>();
+                        bool connected = message["connected"]!.GetValue<bool>();
+                        bool disconnected = owner.ControllerConnected && !connected;
+                        owner.ControllerConnected = connected;
+                        if (owner.Slot == 1 && disconnected) {
+                            RestoreMainFocus();
+                            notifications.Show("Player 1 controller disconnected. Keyboard and mouse are available.");
+                        }
                         owner.Peer?.Send(message); BroadcastStatus();
                     }
                     break;

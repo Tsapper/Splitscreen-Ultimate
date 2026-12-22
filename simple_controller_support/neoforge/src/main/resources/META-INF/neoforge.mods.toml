@@ -16,21 +16,21 @@ Controller support with a virtual cursor for menus and rebindable controller con
 [[dependencies.simple_controller_support]]
 modId = "neoforge"
 type = "required"
-versionRange = "[21.1,)"
+versionRange = "[${neoforge}0,)"
 ordering = "NONE"
 side = "BOTH"
 
 [[dependencies.simple_controller_support]]
 modId = "minecraft"
 type = "required"
-versionRange = "[1.21.1,)"
+versionRange = "[${minecraft}]"
 ordering = "NONE"
 side = "BOTH"
 
 [[dependencies.simple_controller_support]]
 modId = "architectury"
 type = "required"
-versionRange = "[13.0.11,)"
+versionRange = "[${architectury},)"
 ordering = "AFTER"
 side = "BOTH"
 

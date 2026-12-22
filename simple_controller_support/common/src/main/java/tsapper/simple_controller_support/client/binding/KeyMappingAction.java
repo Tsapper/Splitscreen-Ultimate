@@ -1,5 +1,7 @@
 package tsapper.simple_controller_support.client.binding;
 
+import tsapper.simple_controller_support.client.compat.ClientCompatibility;
+
 import net.minecraft.client.KeyMapping;
 import net.minecraft.network.chat.Component;
 import tsapper.simple_controller_support.client.input.ControllerContext;
@@ -23,7 +25,7 @@ public final class KeyMappingAction implements BindingAction {
 
     @Override
     public Component displayName() {
-        return Component.translatable(keyMapping.getName());
+        return ClientCompatibility.translatable(keyMapping.getName());
     }
 
     @Override

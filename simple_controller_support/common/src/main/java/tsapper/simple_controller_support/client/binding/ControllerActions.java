@@ -1,5 +1,7 @@
 package tsapper.simple_controller_support.client.binding;
 
+import tsapper.simple_controller_support.client.compat.ClientCompatibility;
+
 import net.minecraft.network.chat.Component;
 import tsapper.simple_controller_support.client.input.ControllerContext;
 
@@ -43,7 +45,7 @@ public final class ControllerActions {
                                 Consumer<ControllerContext> releaseHandler) implements BindingAction {
         @Override
         public Component displayName() {
-            return Component.translatable(id.replace(':', '.'));
+            return ClientCompatibility.translatable(id.replace(':', '.'));
         }
 
         @Override

@@ -2,6 +2,7 @@ package tsapper.simple_controller_support.client.input;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
+import tsapper.simple_controller_support.client.compat.ClientCompatibility;
 import net.minecraft.client.gui.navigation.ScreenDirection;
 import net.minecraft.client.gui.navigation.ScreenPosition;
 import net.minecraft.client.gui.screens.Screen;
@@ -87,7 +88,7 @@ public final class ScreenInput {
                 Screen.wrapScreenError(() -> screen.mouseDragged(cursor.x(), cursor.y(), button, dx, dy),
                         "mouseDragged event handler", screen.getClass().getCanonicalName());
             }
-            screen.afterMouseMove();
+            ClientCompatibility.afterMouseMove(screen);
         }
     }
 

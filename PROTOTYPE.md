@@ -1,11 +1,12 @@
 # Four-player splitscreen prototype
 
-This is a Windows launcher with one Minecraft 1.21.1 process per local player. Plain instances
-use Fabric. Modpack imports support Fabric and NeoForge.
+This is a Windows launcher with one Minecraft process per local player. The build catalog includes
+1.21.1 Fabric and NeoForge, and 1.16.1 Fabric.
 
 ## Build and run
 
-Use a JDK supported by Gradle (the mods compile to Java 21) and the .NET 10 SDK.
+Use a JDK 21 or newer supported by Gradle and the .NET 10 SDK. From the root, `./Build-Mods.ps1`
+builds all targets. Use `-Minecraft 1.16.1` to select only the legacy target.
 Run each command in its named component directory:
 
 ```powershell
@@ -20,8 +21,11 @@ dotnet build "Splitscreen Ultimate.csproj"
 dotnet run --project "Splitscreen Ultimate.csproj"
 ```
 
-Local Maven coordinates are `tsapper.simple_controller_support:simple_controller_support-common`,
-`simple_controller_support-fabric`, and `simple_controller_support-neoforge`, version `1.1.0`.
+The Gradle commands above default to Minecraft 1.21.1. To select 1.16.1, pass the quoted
+`'-PtargetMinecraft=1.16.1'` argument to both commands. Its Fabric-only build targets Java 17.
+Local Maven coordinates include the Minecraft version, e.g.
+`tsapper.simple_controller_support:simple_controller_support-fabric-1.16.1:1.1.0` and
+`tsapper.simple_controller_support:simple_controller_support-common-1.21.1:1.1.0`.
 Republish before rebuilding the consumer after controller API changes.
 
 The development launcher runs from this workspace or its build output. Plain instances stage both built
@@ -30,9 +34,13 @@ packs use the corresponding Fabric or NeoForge output JARs when either first-par
 Rebuild Splitscreen Ultimate to include the IPC protocol marker for imported packs. Initial
 installation downloads Minecraft, its loader, and any missing imported-pack dependencies.
 The Windows installer and update process are documented in [README.md](README.md). Installed builds
-bundle both first-party mods for both loaders, download missing third-party dependencies and keep all
+bundle both first-party mods for all targets and the 1.16.1 Fabric API, download other missing third-party dependencies and keep all
 runtime data under `%LOCALAPPDATA%\SplitscreenUltimateData`. Updates are offered at startup and the
 matching first-party JARs are staged before the selected configuration launches.
+The legacy Fabric API is the complete official distribution (CurseForge file
+3049057 resolved through Curse Maven). Its ordinary Fabric Maven aggregate
+contains metadata but omits runtime modules; the launcher repairs incomplete
+copies during preflight.
 
 Every player in a session uses the selected configuration's game directory. In the workspace the default preserves
 `Splitscreen Ultimate/minecraft/game`; added configurations use
@@ -57,13 +65,13 @@ initial options are staged once before main startup. Launcher console logs are s
 
 - After choosing your profile, select **Import modpack** and open a Modrinth `.mrpack` or a
   CurseForge `.zip`. Review the loader and memory per player, then confirm. Fabric packs with
-  older loader pins ask to use Fabric Loader 0.19.5.
+  older loader pins ask to use the minimum Fabric Loader version from the target catalog.
 - For a CurseForge manifest with file references, set an approved
   `SPLITSCREEN_CURSEFORGE_API_KEY` in the launcher environment. If an exact file is unavailable
   from CurseForge and Modrinth, the importer shows its official file page and accepts a
   hash-matching copy from your Downloads folder or installed CurseForge profile.
 - Select **Launch** when ready. The launcher preserves compatible third-party pack JARs and fills in missing
-  Architectury API, Splitscreen Ultimate, Simple Controller Support, and Fabric API on Fabric.
+  Splitscreen Ultimate, Simple Controller Support, Architectury API for modern targets, and the appropriate Fabric API on Fabric.
   Installed builds also replace outdated first-party JARs with their bundled copies. Resolve incompatible or duplicate copies identified by launch preflight, then retry.
 - To run the automated two-player join and controller smoke check on a test pack, add
   `"--smoke-modpack=C:\path\to\test.mrpack"` after `--prototype-smoke-test`. Its imported
@@ -77,8 +85,10 @@ initial options are staged once before main startup. Launcher console logs are s
   Select the default or an added instance, optionally configure its name/memory, then choose
   **Launch** to start player one. **Back to profiles** releases the startup profile reservation.
   Startup and loading screens are ordinary launcher pages; native game hosts are hidden beneath them.
-- Player one initially uses keyboard/mouse. The first controller to press A claims player one;
-  release controls to neutral before using it. Other unassigned controllers pressing A open profile
+- Player one can use keyboard/mouse in the main menu and in gameplay at any time outside a launcher
+  modal, including after the assigned controller disconnects. The first controller to press A claims
+  player one's controller; release controls to neutral before using it or switching back from
+  keyboard/mouse. Other unassigned controllers pressing A open profile
   selection for a new guest. Profiles already in use are unavailable. **Cancel** releases the pending
   guest reservation. Reclaiming an existing player's controller keeps its profile without a picker.
 - Any SDL3 gamepad or mouse can use the launcher menu. D-pad/left stick navigate through Avalonia

@@ -1,8 +1,8 @@
 # Splitscreen Ultimate mod
 
-Client-side Architectury mod for Minecraft 1.21.1, using Java 21 and supporting Fabric and NeoForge. The build setup and source conventions follow the sibling Simple Controller Support project.
+Client-side mod for Minecraft 1.21.1 Fabric/NeoForge (Java 21, Architectury) and 1.16.1 Fabric (Java 17). The build setup and source conventions follow the sibling Simple Controller Support project.
 
-This project currently provides the mod foundation and shared client initialisation. Session coordination, controller assignment, and communication with the desktop app are planned, not implemented.
+This project implements session coordination, controller assignment, and communication with the desktop app.
 
 The intended integration is:
 
@@ -10,7 +10,7 @@ The intended integration is:
 .NET launcher/window host <--> Splitscreen Ultimate mod <--> Simple Controller Support
 ```
 
-Each local player runs in a separate Minecraft process. The desktop app manages processes and windows; this mod will coordinate sessions; Simple Controller Support handles input. Integration contracts are still to be designed.
+Each local player runs in a separate Minecraft process. The desktop app manages processes and windows. This mod coordinates sessions, and Simple Controller Support handles input.
 
 ## Development
 
@@ -20,8 +20,9 @@ Install a JDK compatible with the Gradle wrapper and Java 21 compilation, and se
 .\gradlew.bat build
 .\gradlew.bat :fabric:runClient
 .\gradlew.bat :neoforge:runClient
+.\gradlew.bat '-PtargetMinecraft=1.16.1' build
 ```
 
-Loader jars are generated in `fabric/build/libs` and `neoforge/build/libs`. Install the jar matching your loader together with Architectury API (and Fabric API on Fabric). No controller mod dependency or integration exists yet.
+Loader JARs are generated in `build/targets/<minecraft>/<loader>/libs`. Install the matching Simple Controller Support JAR and required dependencies listed in the root target catalog. Build and publish the controller artifact before building this project; `../Build-Mods.ps1` builds all targets in order.
 
-See [AGENTS.md](AGENTS.md) for architecture and contribution guidance.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for architecture and [AGENTS.md](AGENTS.md) for contribution guidance.

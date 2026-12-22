@@ -1,0 +1,93 @@
+// The single legacy target uses Loom and Fabric directly. Reuse shared sources
+// and replace only files whose Minecraft integration differs.
+def root = rootProject
+def overrides = file('src/main/java')
+def commonJava = root.file('common/src/main/java')
+def commonResources = root.file('common/src/main/resources')
+def relativeOverrides = fileTree(overrides).matching { include '**/*.java' }.files.collect {
+    overrides.toPath().relativize(it.toPath()).toString().replace('\\', '/')
+}
+// The navigation value types introduced after 1.16 have an equivalent legacy
+// implementation. Rewrite only those imports in the legacy compile copy.
+def sharedSources = tasks.register('legacySharedSources', Sync) {
+    filteringCharset = 'UTF-8'
+    from(commonJava) {
+        exclude relativeOverrides
+        if (root.name == 'splitscreen_ultimate') {
+            exclude 'tsapper/splitscreen_ultimate/mixin/IntegratedServerAccessor.java'
+        }
+        filter { line -> line
+                .replace('import net.minecraft.client.gui.navigation.Screen', 'import tsapper.simple_controller_support.client.compat.navigation.Screen')
+                .replace('import net.minecraft.client.gui.screens.options.controls.ControlsScreen;', 'import net.minecraft.client.gui.screens.controls.ControlsScreen;')
+                .replace('import net.minecraft.client.gui.screens.options.OptionsSubScreen;', 'import net.minecraft.client.gui.screens.OptionsSubScreen;')
+                .replace('net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen', 'net.minecraft.client.gui.screens.inventory.SignEditScreen')
+                .replace('instanceof AbstractSignEditScreen', 'instanceof SignEditScreen') }
+    }
+    into(layout.buildDirectory.dir('generated/shared/java'))
+}
+sourceSets {
+    main {
+        java {
+            setSrcDirs([overrides, sharedSources, root.file('fabric/src/main/java')])
+        }
+        resources {
+            setSrcDirs([file('src/main/resources'), commonResources, root.file('fabric/src/main/resources')])
+            exclude { entry ->
+                (entry.file.toPath().startsWith(commonResources.toPath()) && entry.name.endsWith('.mixins.json')) ||
+                (entry.file.toPath().startsWith(root.file('fabric/src/main/resources').toPath()) && entry.name == 'fabric.mod.json')
+            }
+        }
+    }
+    test {
+        java.srcDir root.file('common/src/test/java')
+    }
+}
+
+dependencies {
+    modImplementation "net.fabricmc:fabric-loader:${root.fabric_loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${root.fabric_api_version}"
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
+    if (root.name == 'splitscreen_ultimate') {
+        modImplementation controllerArtifact('fabric')
+    }
+}
+
+tasks.named('test') { useJUnitPlatform() }
+if (root.name == 'simple_controller_support') {
+    // The legacy Fabric API Maven artifact is only an aggregate POM and
+    // metadata JAR. Stage the actual release containing the nested modules.
+    repositories {
+        maven {
+            url = 'https://cursemaven.com'
+            content { includeGroup 'curse.maven' }
+        }
+    }
+    def originalFabricApi = configurations.detachedConfiguration(
+            dependencies.create(root.minecraftTarget.fabricApiDistribution))
+    originalFabricApi.transitive = false
+    def stageApi = tasks.register('stageFabricApi', Copy) {
+        from(originalFabricApi)
+        into(layout.buildDirectory.dir('dependencies'))
+        rename { 'fabric.jar' }
+        doLast {
+            def apiJar = new File(destinationDir, 'fabric.jar')
+            new java.util.zip.ZipFile(apiJar).withCloseable { zip ->
+                def entries = zip.entries().toList()*.name
+                ['fabric-rendering-v1-', 'fabric-lifecycle-events-v1-'].each { module ->
+                    if (!entries.any { it.startsWith("META-INF/jars/${module}") && it.endsWith('.jar') })
+                        throw new GradleException("Fabric API distribution is missing ${module}")
+                }
+            }
+        }
+    }
+    tasks.named('build') { dependsOn stageApi }
+}
+processResources {
+    inputs.properties version: project.version, minecraft: root.minecraft_version,
+            java: root.minecraftTarget.java, loader: root.fabric_loader_version
+    filesMatching('fabric.mod.json') {
+        expand version: project.version, minecraft: root.minecraft_version,
+                java: root.minecraftTarget.java, loader: root.fabric_loader_version
+    }
+}

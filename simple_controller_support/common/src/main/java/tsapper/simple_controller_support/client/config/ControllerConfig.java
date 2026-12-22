@@ -3,7 +3,7 @@ package tsapper.simple_controller_support.client.config;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
-import dev.architectury.platform.Platform;
+import tsapper.simple_controller_support.client.compat.ClientCompatibility;
 import tsapper.simple_controller_support.SimpleControllerSupportMod;
 
 import java.io.IOException;
@@ -20,7 +20,7 @@ import java.util.Map;
  */
 public final class ControllerConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final Path PATH = Platform.getConfigFolder().resolve(SimpleControllerSupportMod.MOD_ID + ".json");
+    private static final Path PATH = ClientCompatibility.configDirectory().resolve(SimpleControllerSupportMod.MOD_ID + ".json");
 
     private static ControllerConfig instance = new ControllerConfig();
 

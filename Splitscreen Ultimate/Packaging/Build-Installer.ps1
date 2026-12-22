@@ -34,29 +34,28 @@ function Invoke-InDirectory($Directory, [scriptblock]$Action) {
     try { & $Action } finally { Pop-Location }
 }
 
-Invoke-InDirectory (Join-Path $repository 'simple_controller_support') {
-    .\gradlew.bat build publishToMavenLocal
-    if ($LASTEXITCODE -ne 0) { throw 'Controller mod build failed.' }
-}
-Invoke-InDirectory (Join-Path $repository 'splitscreen_ultimate') {
-    .\gradlew.bat build
-    if ($LASTEXITCODE -ne 0) { throw 'Splitscreen mod build failed.' }
-}
+& (Join-Path $repository 'Build-Mods.ps1')
 Invoke-InDirectory $project {
     dotnet run --project Tests/Prototype.Tests.csproj -c Release
     dotnet publish 'Splitscreen Ultimate.csproj' -c Release -r win-x64 --self-contained true -p:Version=$Version -o $publish
     if ($LASTEXITCODE -ne 0) { throw 'Launcher publish failed.' }
 }
 
-foreach ($mod in @('simple_controller_support', 'splitscreen_ultimate')) {
-    $properties = Join-Path $repository "$mod/gradle.properties"
-    $modVersion = [regex]::Match((Get-Content -Raw -LiteralPath $properties), '(?m)^mod_version\s*=\s*(\S+)').Groups[1].Value
-    if (-not $modVersion) { throw "Missing mod_version in $properties" }
-    foreach ($loader in @('fabric', 'neoforge')) {
-        $source = Join-Path $repository "$mod/$loader/build/libs/$mod-$loader-$modVersion.jar"
-        $destination = Join-Path $publish "bundled-mods/$loader"
+$catalog = Get-Content -Raw -LiteralPath (Join-Path $repository 'minecraft-targets.json') | ConvertFrom-Json
+foreach ($target in $catalog.targets) {
+    $loaders = @('fabric')
+    if ($target.neoforge) { $loaders += 'neoforge' }
+    foreach ($loader in $loaders) {
+        $destination = Join-Path $publish "bundled-mods/$($target.minecraft)/$loader"
         New-Item -ItemType Directory -Path $destination -Force | Out-Null
-        Copy-Item -LiteralPath $source -Destination (Join-Path $destination "$mod.jar")
+        foreach ($mod in @('simple_controller_support', 'splitscreen_ultimate')) {
+            $source = Join-Path $repository "$mod/build/targets/$($target.minecraft)/$loader/runtime/$mod.jar"
+            Copy-Item -LiteralPath $source -Destination (Join-Path $destination "$mod.jar")
+        }
+        if ($loader -eq 'fabric' -and -not $target.fabricApiRelease) {
+            $source = Join-Path $repository "simple_controller_support/build/targets/$($target.minecraft)/fabric/dependencies/fabric.jar"
+            Copy-Item -LiteralPath $source -Destination (Join-Path $destination 'fabric.jar')
+        }
     }
 }
 

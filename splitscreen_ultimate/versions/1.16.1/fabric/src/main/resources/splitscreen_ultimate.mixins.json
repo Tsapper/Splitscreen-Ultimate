@@ -1,0 +1,27 @@
+{
+  "required": true,
+  "package": "tsapper.splitscreen_ultimate.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "minVersion": "0.8",
+  "client": [
+    "GameRendererSessionMixin",
+    "WindowMixin",
+    "VideoSettingsScreenMixin",
+    "MinecraftSessionMixin",
+    "ConnectScreenAccessor",
+    "DisconnectedScreenAccessor",
+    "IntegratedServerMixin",
+    "PauseScreenMixin",
+    "ShareToLanScreenMixin",
+    "TitleScreenMixin",
+    "ConnectionAccessor",
+    "ConnectScreenMixin",
+    "LegacyScreenRenderMixin",
+    "ServerLoginMixin"
+  ],
+  "mixins": [
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

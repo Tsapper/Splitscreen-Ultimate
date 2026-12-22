@@ -25,7 +25,7 @@ configurations {
 }
 
 dependencies {
-    modImplementation("tsapper.simple_controller_support:simple_controller_support-fabric:$rootProject.controller_support_version") { transitive = false }
+    modImplementation controllerArtifact('fabric')
     modImplementation "net.fabricmc:fabric-loader:$rootProject.fabric_loader_version"
 
     // Fabric API. This is technically optional, but you probably want it anyway.
@@ -39,10 +39,14 @@ dependencies {
 }
 
 processResources {
-    inputs.property 'version', project.version
+    inputs.properties version: project.version, minecraft: rootProject.minecraft_version,
+            java: rootProject.minecraftTarget.java, loader: rootProject.fabric_loader_version,
+            architectury: rootProject.architectury_api_version
 
     filesMatching('fabric.mod.json') {
-        expand version: inputs.properties.version
+        expand version: project.version, minecraft: rootProject.minecraft_version,
+                java: rootProject.minecraftTarget.java, loader: rootProject.fabric_loader_version,
+                architectury: rootProject.architectury_api_version
     }
 }
 

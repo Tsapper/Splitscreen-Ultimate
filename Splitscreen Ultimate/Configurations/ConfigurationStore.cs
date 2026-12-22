@@ -10,6 +10,9 @@ namespace Splitscreen_Ultimate.Configurations;
 public sealed class ConfigurationStore
 {
     private sealed record Document(int Version, MinecraftConfiguration[] Configurations);
+    // Schema 1 predates explicit targets. Its instances were always 1.21.1
+    // Fabric and must keep that version if the new-instance default changes.
+    private static readonly MinecraftTarget Version1Target = new("1.21.1", ModLoader.Fabric, "0.19.5");
     private readonly string path;
     private readonly List<MinecraftConfiguration> configurations = new();
     public IReadOnlyList<MinecraftConfiguration> Configurations => configurations.AsReadOnly();
@@ -27,7 +30,7 @@ public sealed class ConfigurationStore
                 data.Configurations.Select(c => c.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != data.Configurations.Length)
                 throw new InvalidDataException("Invalid instance data or unsupported version.");
             foreach (var configuration in data.Configurations) {
-                var current = data.Version == 1 ? configuration with { Target = MinecraftTarget.Default, Pack = null } : configuration;
+                var current = data.Version == 1 ? configuration with { Target = Version1Target, Pack = null } : configuration;
                 if (current.Target == null || current.Pack is { } pack &&
                     (current.Id == MinecraftConfiguration.DefaultId || !Enum.IsDefined(pack.Source) ||
                      string.IsNullOrWhiteSpace(pack.Name) || pack.Release == null))
@@ -44,11 +47,14 @@ public sealed class ConfigurationStore
         ? "Use an instance name of 1–64 characters."
         : memory < 1024 || memory > 16384 || memory % 512 != 0 ? "Memory must be 1024–16384 MB in steps of 512 MB." : null;
 
-    public MinecraftConfiguration Save(Guid? id, string name, int memory)
+    public MinecraftConfiguration Save(Guid? id, string name, int memory, MinecraftTarget? target = null)
     {
         var existing = configurations.FirstOrDefault(c => c.Id == id);
         if (id != null && existing == null) throw new ArgumentException("That Minecraft instance no longer exists.");
-        var configuration = existing == null ? new MinecraftConfiguration(Guid.NewGuid(), name.Trim(), memory)
+        if (existing != null && target != null && target != existing.Target)
+            throw new ArgumentException("Create a new instance to choose a different Minecraft target.");
+        if (existing == null) target?.Validate();
+        var configuration = existing == null ? new MinecraftConfiguration(Guid.NewGuid(), name.Trim(), memory) { Target = target ?? MinecraftTarget.Default }
             : existing with { Name = name.Trim(), MaximumRamMb = memory };
         return SaveConfiguration(configuration);
     }

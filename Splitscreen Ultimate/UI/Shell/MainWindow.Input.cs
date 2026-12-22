@@ -1,10 +1,9 @@
 using System;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Avalonia.Threading;
+using Splitscreen_Ultimate.Native;
 using Splitscreen_Ultimate.Sessions;
-using Splitscreen_Ultimate.UI.Input;
 
 namespace Splitscreen_Ultimate.UI.Shell;
 
@@ -35,12 +34,14 @@ public partial class MainWindow
     private void RestoreMainFocus()
     {
         // Wait for gate acknowledgments/layout before restoring a live enabled main HWND.
-        Dispatcher.UIThread.Post(() => {
-            if (!stopping && !inputSuspended && MenuControllerInput.IsForeground(this) &&
-                instances.TryGetValue(1, out var main) && main.GateAcknowledged == inputEpoch &&
-                main.Hwnd != IntPtr.Zero && IsWindowEnabled(main.Hwnd)) SetFocus(main.Hwnd);
-        }, DispatcherPriority.Background);
+        Dispatcher.UIThread.Post(FocusMainGame, DispatcherPriority.Background);
     }
-    [DllImport("user32.dll")] private static extern IntPtr SetFocus(IntPtr hwnd);
-    [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr hwnd);
+
+    private void FocusMainGame()
+    {
+        if (stopping || inputSuspended || menus.Current != null ||
+            !instances.TryGetValue(1, out var main) || main.GateAcknowledged != inputEpoch ||
+            !WindowEmbedder.BelongsToProcess(main.Hwnd, main.Process?.Id)) return;
+        WindowEmbedder.RestoreKeyboardFocus(main.Hwnd, TryGetPlatformHandle()?.Handle ?? IntPtr.Zero);
+    }
 }

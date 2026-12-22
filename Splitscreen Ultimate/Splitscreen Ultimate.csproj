@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Packaging/UpdatePublicKey.txt" LogicalName="SplitscreenUltimate.UpdatePublicKey" />
+    <EmbeddedResource Include="../minecraft-targets.json" LogicalName="SplitscreenUltimate.MinecraftTargets" />
     <InternalsVisibleTo Include="NativeOverlay.Tests" />
     <Compile Remove="Tests/**/*.cs" />
     <AvaloniaXaml Remove="Tests/**/*.axaml" />

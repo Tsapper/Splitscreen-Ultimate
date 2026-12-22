@@ -1,0 +1,50 @@
+import groovy.json.JsonSlurper
+
+def catalog = new JsonSlurper().parse(rootProject.file('../minecraft-targets.json'))
+def version = providers.gradleProperty('targetMinecraft').getOrElse(catalog.defaultMinecraft)
+def target = catalog.targets.find { it.minecraft == version }
+if (target == null) throw new GradleException("Unsupported Minecraft target: ${version}")
+
+ext.minecraftTarget = target
+ext.minecraft_version = target.minecraft
+ext.fabric_loader_version = target.fabricLoader
+ext.fabric_api_version = target.fabricApi
+ext.architectury_api_version = target.architecturyApi
+ext.neoforge_version = target.neoforge
+ext.enabled_platforms = target.neoforge ? 'fabric,neoforge' : 'fabric'
+
+// The launcher/installer consume this stable staging path. The actual
+// published Maven and distribution artifacts retain both version numbers.
+subprojects {
+    if (!target.legacy) {
+        afterEvaluate {
+            // Future modern versions can override individual Java or resource
+            // files while inheriting the current modules as their baseline.
+            def versionSources = rootProject.file("versions/${target.minecraft}/${name}/src/main")
+            ['java', 'resources'].each { kind ->
+                def overrides = new File(versionSources, kind)
+                if (overrides.isDirectory()) {
+                    def baseline = file("src/main/${kind}")
+                    def paths = fileTree(overrides).files.collect {
+                        overrides.toPath().relativize(it.toPath()).toString().replace('\\', '/')
+                    }
+                    sourceSets.main."${kind}".srcDir(overrides)
+                    sourceSets.main."${kind}".exclude { entry ->
+                        entry.file.toPath().startsWith(baseline.toPath()) && paths.contains(entry.relativePath.pathString)
+                    }
+                }
+            }
+        }
+    }
+    if (name != 'common') {
+        afterEvaluate {
+            def remapped = tasks.named('remapJar')
+            def stage = tasks.register('stageRuntime', Copy) {
+                from(remapped.flatMap { it.archiveFile })
+                into(layout.buildDirectory.dir('runtime'))
+                rename { rootProject.archives_name + '.jar' }
+            }
+            tasks.named('build') { dependsOn stage }
+        }
+    }
+}

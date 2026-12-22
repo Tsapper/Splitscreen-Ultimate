@@ -280,6 +280,14 @@ public final class ControllerContext {
         mode = InputMode.CONTROLLER;
     }
 
+    void onKeyboardMouseInput(boolean explicitAssignment) {
+        switchToKeyboardMouse();
+        // A held button or stick on the assigned controller must not immediately steal input back.
+        if (explicitAssignment && controller != null) {
+            awaitNeutral = true;
+        }
+    }
+
     /** Called when the keyboard or mouse is used, or the controller goes away. */
     public void switchToKeyboardMouse() {
         if (mode == InputMode.KEYBOARD_MOUSE) {

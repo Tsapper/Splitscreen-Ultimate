@@ -13,8 +13,6 @@ import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.gui.screens.recipebook.RecipeBookComponent;
 import net.minecraft.client.gui.screens.recipebook.RecipeBookPage;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.CreativeModeTab;
-import net.minecraft.world.item.CreativeModeTabs;
 import org.jetbrains.annotations.Nullable;
 import tsapper.simple_controller_support.SimpleControllerSupportMod;
 import tsapper.simple_controller_support.client.snap.SnapTargetSource.Query;
@@ -95,18 +93,11 @@ public final class SnapTargets {
 
             if (screen instanceof CreativeModeInventoryScreen creative) {
                 CreativeModeInventoryScreenAccessor creativeAccessor = (CreativeModeInventoryScreenAccessor) creative;
-                // Same area checkTabHovering uses
-                for (CreativeModeTab tab : CreativeModeTabs.tabs()) {
-                    int tabX = creativeAccessor.scs$getTabX(tab);
-                    // NeoForge pages its tabs; tabs not on the current page get column -1, i.e. a negative x
-                    if (tab.shouldDisplay() && tabX >= 0) {
-                        out.accept(new SnapTarget(left + tabX + 3, top + creativeAccessor.scs$getTabY(tab) + 3, 21, 27));
-                    }
-                }
+                SnapCompatibility.collectCreativeTabs(creative, accessor, left, top, out);
                 // Not a child of the screen
                 EditBox searchBox = creativeAccessor.scs$getSearchBox();
                 if (searchBox != null && searchBox.isVisible()) {
-                    out.accept(new SnapTarget(searchBox.getRectangle()));
+                    out.accept(new SnapTarget(SnapCompatibility.widgetRect(searchBox)));
                 }
             }
         }
@@ -142,7 +133,7 @@ public final class SnapTargets {
     }
 
     private static void addWidget(AbstractWidget widget, @Nullable ScreenRectangle clip, Consumer<SnapTarget> out) {
-        ScreenRectangle rect = widget.getRectangle();
+        ScreenRectangle rect = SnapCompatibility.widgetRect(widget);
         if (clip != null) {
             int centreX = rect.left() + rect.width() / 2;
             int centreY = rect.top() + rect.height() / 2;
@@ -163,17 +154,17 @@ public final class SnapTargets {
      * are targets too, so snapping up/down past the edge scrolls the list.
      */
     private static void collectList(AbstractSelectionList<?> list, Query query, Consumer<SnapTarget> out) {
-        if (!list.visible) {
+        if (!SnapCompatibility.visible(list)) {
             return;
         }
         AbstractSelectionListAccessor accessor = (AbstractSelectionListAccessor) list;
         int itemHeight = accessor.scs$getItemHeight();
         int rowHeight = itemHeight - ROW_GAP;
-        int listTop = list.getY();
-        int listBottom = list.getBottom();
-        int left = list.getRowLeft() - 2;
-        int width = list.getRowRight() - left;
-        ScreenRectangle listArea = list.getRectangle();
+        ScreenRectangle listArea = SnapCompatibility.listRect(list);
+        int listTop = listArea.top();
+        int listBottom = listArea.bottom();
+        int left = SnapCompatibility.rowLeft(list) - 2;
+        int width = SnapCompatibility.rowRight(list) - left;
         boolean revealRows = query.direction().getAxis() == ScreenAxis.VERTICAL
                 && list.isMouseOver(query.cursorX(), query.cursorY());
 
@@ -201,10 +192,11 @@ public final class SnapTargets {
     private static void scrollIntoView(AbstractSelectionList<?> list, AbstractSelectionListAccessor accessor,
                                        int index, int rowHeight) {
         int top = accessor.scs$getRowTop(index);
-        if (top < list.getY()) {
-            list.setScrollAmount(list.getScrollAmount() + top - list.getY());
-        } else if (top + rowHeight > list.getBottom()) {
-            list.setScrollAmount(list.getScrollAmount() + top + rowHeight - list.getBottom());
+        ScreenRectangle area = SnapCompatibility.listRect(list);
+        if (top < area.top()) {
+            list.setScrollAmount(list.getScrollAmount() + top - area.top());
+        } else if (top + rowHeight > area.bottom()) {
+            list.setScrollAmount(list.getScrollAmount() + top + rowHeight - area.bottom());
         }
     }
 

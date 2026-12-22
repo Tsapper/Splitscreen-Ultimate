@@ -1,6 +1,6 @@
 # Splitscreen Ultimate
 
-Local splitscreen multiplayer for **Minecraft Java Edition 1.21.1**. Each local player runs a separate Minecraft instance, and a Windows desktop launcher embeds the game windows in one window with layouts for up to four players.
+Local splitscreen multiplayer for **Minecraft Java Edition**. Each local player runs a separate Minecraft instance, and a Windows desktop launcher embeds the game windows in one window with layouts for up to four players.
 
 This repository contains three independently built components:
 
@@ -14,7 +14,7 @@ Simple Controller Support works independently of the launcher and splitscreen mo
 
 ## Status
 
-The integrated project is a four-player prototype. The Windows launcher imports CurseForge `.zip` and Modrinth `.mrpack` archives for Minecraft 1.21.1 with Fabric or NeoForge. See [validation results and remaining manual checks](validation/RESULTS.md).
+The integrated project is a four-player prototype. Build targets are Minecraft 1.21.1 (Fabric and NeoForge) and 1.16.1 (Fabric). The launcher can create configurations and import CurseForge `.zip` or Modrinth `.mrpack` archives for these targets. See [validation results and remaining manual checks](validation/RESULTS.md).
 
 ## Install and update on Windows
 
@@ -46,16 +46,10 @@ NetSparkle verifies the appcast and installer using the Ed25519 public key in `P
 
 ## Build and run
 
-Install the .NET 10 SDK and a JDK supported by the bundled Gradle wrappers; the mods target Java 21. In PowerShell, run these commands from the repository root:
+Install the .NET 10 SDK and a JDK 21 or newer supported by the bundled Gradle wrappers. In PowerShell, run these commands from the repository root:
 
 ```powershell
-Push-Location simple_controller_support
-.\gradlew.bat build publishToMavenLocal
-Pop-Location
-
-Push-Location splitscreen_ultimate
-.\gradlew.bat build
-Pop-Location
+.\Build-Mods.ps1
 
 Push-Location 'Splitscreen Ultimate'
 dotnet build 'Splitscreen Ultimate.csproj'
@@ -63,7 +57,7 @@ dotnet run --project 'Splitscreen Ultimate.csproj'
 Pop-Location
 ```
 
-Build the controller mod first so the splitscreen mod can resolve its artifacts through local Maven. The development launcher uses the workspace builds for missing copies of Splitscreen Ultimate and Simple Controller Support. Initial launch downloads Minecraft, the selected loader, and Java runtime files as needed.
+The script builds all cataloged targets, publishing the controller artifacts before building the matching splitscreen mod. Use `.\Build-Mods.ps1 -Minecraft 1.16.1` to build one Minecraft version. The development launcher uses the corresponding staged workspace JARs. Initial launch downloads Minecraft, the selected loader, and Java runtime files as needed (Java 17 for 1.16.1, Java 21 for 1.21.1). New targets and their dependencies are defined in [minecraft-targets.json](minecraft-targets.json).
 
 Choose a profile and select a saved instance or **Import modpack**. After Minecraft starts, press A on a controller to claim player one. Additional unassigned controllers pressing A can join the main player's singleplayer world. Closing the host world closes the guest processes.
 

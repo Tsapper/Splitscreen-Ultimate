@@ -1,5 +1,7 @@
 package tsapper.simple_controller_support.client.gui;
 
+import tsapper.simple_controller_support.client.compat.ClientCompatibility;
+
 import com.google.common.collect.ImmutableList;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -38,18 +40,18 @@ public class ControllerBindingList extends ContainerObjectSelectionList<Controll
         this.screen = screen;
 
         // Sticks are fixed, but listing them makes the full layout visible in one place
-        addEntry(new CategoryEntry(Component.translatable("simple_controller_support.category.sticks")));
-        addEntry(new InfoEntry(Component.translatable("simple_controller_support.stick.move"),
-                Component.translatable("simple_controller_support.button.left_stick_move")));
-        addEntry(new InfoEntry(Component.translatable("simple_controller_support.stick.look"),
-                Component.translatable("simple_controller_support.button.right_stick_move")));
-        addEntry(new InfoEntry(Component.translatable("simple_controller_support.stick.cursor"),
-                Component.translatable("simple_controller_support.button.left_stick_move")));
-        addEntry(new InfoEntry(Component.translatable("simple_controller_support.stick.scroll"),
-                Component.translatable("simple_controller_support.button.right_stick_move")));
+        addEntry(new CategoryEntry(ClientCompatibility.translatable("simple_controller_support.category.sticks")));
+        addEntry(new InfoEntry(ClientCompatibility.translatable("simple_controller_support.stick.move"),
+                ClientCompatibility.translatable("simple_controller_support.button.left_stick_move")));
+        addEntry(new InfoEntry(ClientCompatibility.translatable("simple_controller_support.stick.look"),
+                ClientCompatibility.translatable("simple_controller_support.button.right_stick_move")));
+        addEntry(new InfoEntry(ClientCompatibility.translatable("simple_controller_support.stick.cursor"),
+                ClientCompatibility.translatable("simple_controller_support.button.left_stick_move")));
+        addEntry(new InfoEntry(ClientCompatibility.translatable("simple_controller_support.stick.scroll"),
+                ClientCompatibility.translatable("simple_controller_support.button.right_stick_move")));
 
         for (ActionRegistry.Category category : ActionRegistry.categories()) {
-            addEntry(new CategoryEntry(Component.translatable(category.translationKey())));
+            addEntry(new CategoryEntry(ClientCompatibility.translatable(category.translationKey())));
             for (BindingAction action : category.actions()) {
                 addEntry(new BindingEntry(action));
             }
@@ -164,21 +166,21 @@ public class ControllerBindingList extends ContainerObjectSelectionList<Controll
             this.name = action.displayName();
             this.bindButton = Button.builder(name, button -> screen.select(action))
                     .bounds(0, 0, 75, 20)
-                    .createNarration(message -> Component.translatable("narrator.controls.bound", name, message.get()))
+                    .createNarration(message -> ClientCompatibility.translatable("narrator.controls.bound", name, message.get()))
                     .build();
-            this.clearButton = Button.builder(Component.literal("✕"), button -> {
+            this.clearButton = Button.builder(ClientCompatibility.literal("✕"), button -> {
                         BindingManager.set(action, null);
                         refreshEntries();
                     })
                     .bounds(0, 0, 20, 20)
-                    .tooltip(Tooltip.create(Component.translatable("simple_controller_support.controls.clear")))
+                    .tooltip(Tooltip.create(ClientCompatibility.translatable("simple_controller_support.controls.clear")))
                     .build();
-            this.resetButton = Button.builder(Component.translatable("controls.reset"), button -> {
+            this.resetButton = Button.builder(ClientCompatibility.translatable("controls.reset"), button -> {
                         BindingManager.reset(action);
                         refreshEntries();
                     })
                     .bounds(0, 0, 50, 20)
-                    .createNarration(message -> Component.translatable("narrator.controls.reset", name))
+                    .createNarration(message -> ClientCompatibility.translatable("narrator.controls.reset", name))
                     .build();
             refresh();
         }
@@ -201,7 +203,7 @@ public class ControllerBindingList extends ContainerObjectSelectionList<Controll
             int maxNameWidth = bindX - left - 8;
             Component shownName = name;
             if (minecraft.font.width(name) > maxNameWidth) {
-                shownName = Component.literal(minecraft.font.plainSubstrByWidth(name.getString(), maxNameWidth - 6) + "...");
+                shownName = ClientCompatibility.literal(minecraft.font.plainSubstrByWidth(name.getString(), maxNameWidth - 6) + "...");
             }
             graphics.drawString(minecraft.font, shownName, left, top + height / 2 - 9 / 2, 0xFFFFFF);
             if (hasConflict) {
@@ -224,22 +226,22 @@ public class ControllerBindingList extends ContainerObjectSelectionList<Controll
         void refresh() {
             Binding bound = BindingManager.get(action);
             Component label = bound == null
-                    ? Component.translatable("simple_controller_support.button.none")
+                    ? ClientCompatibility.translatable("simple_controller_support.button.none")
                     : bound.displayName();
 
             List<BindingAction> conflicts = BindingManager.conflictsWith(action);
             hasConflict = !conflicts.isEmpty();
             if (hasConflict) {
-                MutableComponent names = Component.empty();
+                MutableComponent names = ClientCompatibility.empty();
                 for (int i = 0; i < conflicts.size(); i++) {
                     if (i > 0) {
                         names.append(", ");
                     }
                     names.append(conflicts.get(i).displayName());
                 }
-                label = Component.literal("[ ").append(label.copy().withStyle(ChatFormatting.WHITE))
+                label = ClientCompatibility.literal("[ ").append(label.copy().withStyle(ChatFormatting.WHITE))
                         .append(" ]").withStyle(ChatFormatting.RED);
-                bindButton.setTooltip(Tooltip.create(Component.translatable("simple_controller_support.controls.conflict", names)));
+                bindButton.setTooltip(Tooltip.create(ClientCompatibility.translatable("simple_controller_support.controls.conflict", names)));
             } else {
                 bindButton.setTooltip(null);
             }
@@ -247,9 +249,9 @@ public class ControllerBindingList extends ContainerObjectSelectionList<Controll
             if (screen.selectedAction() == action) {
                 ControllerButton comboFirst = screen.pendingComboFirst();
                 Component prompt = comboFirst == null
-                        ? Component.translatable("simple_controller_support.controls.press_button")
-                        : Component.translatable("simple_controller_support.controls.press_second", comboFirst.arrow());
-                label = Component.literal("> ")
+                        ? ClientCompatibility.translatable("simple_controller_support.controls.press_button")
+                        : ClientCompatibility.translatable("simple_controller_support.controls.press_second", comboFirst.arrow());
+                label = ClientCompatibility.literal("> ")
                         .append(prompt.copy().withStyle(ChatFormatting.WHITE, ChatFormatting.UNDERLINE))
                         .append(" <").withStyle(ChatFormatting.YELLOW);
             }

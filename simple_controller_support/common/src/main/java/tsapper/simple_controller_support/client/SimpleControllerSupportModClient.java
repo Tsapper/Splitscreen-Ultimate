@@ -2,6 +2,7 @@ package tsapper.simple_controller_support.client;
 
 import dev.architectury.event.events.client.ClientGuiEvent;
 import net.minecraft.client.Minecraft;
+import tsapper.simple_controller_support.client.compat.GuiDraw;
 import tsapper.simple_controller_support.SimpleControllerSupportMod;
 import tsapper.simple_controller_support.client.binding.BuiltinActions;
 import tsapper.simple_controller_support.client.config.ControllerConfig;
@@ -23,9 +24,9 @@ public final class SimpleControllerSupportModClient {
             if (ControllerInputHandler.isControllerActive()) {
                 ControllerContext context = ControllerInputHandler.primary();
                 if (context.keyboard().isOpen()) {
-                    context.keyboard().render(graphics);
+                    context.keyboard().render(new GuiDraw(graphics));
                 } else {
-                    context.cursor().render(graphics);
+                    context.cursor().render(new GuiDraw(graphics));
                 }
             }
         });
@@ -34,7 +35,7 @@ public final class SimpleControllerSupportModClient {
         ClientGuiEvent.RENDER_HUD.register((graphics, delta) -> {
             Minecraft minecraft = Minecraft.getInstance();
             if (ControllerInputHandler.isControllerActive() && minecraft.screen == null && !minecraft.options.hideGui) {
-                ControllerInputHandler.primary().combos().render(graphics);
+                ControllerInputHandler.primary().combos().render(new GuiDraw(graphics));
             }
         });
 

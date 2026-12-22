@@ -1,5 +1,7 @@
 package tsapper.simple_controller_support.client.controller;
 
+import tsapper.simple_controller_support.client.compat.ClientCompatibility;
+
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
@@ -56,7 +58,7 @@ public enum ControllerButton {
     }
 
     public Component displayName() {
-        return Component.translatable(translationKey);
+        return ClientCompatibility.translatable(translationKey);
     }
 
     public boolean isDpad() {

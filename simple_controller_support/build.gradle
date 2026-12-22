@@ -4,6 +4,8 @@ plugins {
     id 'com.gradleup.shadow' version '9.4.3' apply false
 }
 
+apply from: '../gradle/minecraft-target.gradle'
+
 architectury {
     minecraft = project.minecraft_version
 }
@@ -22,12 +24,14 @@ allprojects {
 
 subprojects {
     apply plugin: 'dev.architectury.loom'
-    apply plugin: 'architectury-plugin'
+    if (!rootProject.minecraftTarget.legacy) apply plugin: 'architectury-plugin'
     apply plugin: 'maven-publish'
+
+    layout.buildDirectory.set(rootProject.layout.buildDirectory.dir("targets/$rootProject.minecraft_version/$project.name"))
 
     base {
         // Set up a suffixed format for the mod jar names, e.g. `example-fabric`.
-        archivesName = "$rootProject.archives_name-$project.name"
+        archivesName = "$rootProject.archives_name-$project.name-$rootProject.minecraft_version"
     }
 
     repositories {
@@ -46,7 +50,7 @@ subprojects {
         minecraft "net.minecraft:minecraft:$rootProject.minecraft_version"
         mappings loom.layered() {
             officialMojangMappings()
-            parchment("org.parchmentmc.data:parchment-${rootProject.minecraft_version}:2024.11.17@zip")
+            if (rootProject.minecraftTarget.parchment) parchment("org.parchmentmc.data:parchment-${rootProject.minecraft_version}:${rootProject.minecraftTarget.parchment}@zip")
         }
     }
 
@@ -56,12 +60,12 @@ subprojects {
         // If you remove this line, sources will not be generated.
         withSourcesJar()
 
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
+        sourceCompatibility = JavaVersion.toVersion(rootProject.minecraftTarget.java)
+        targetCompatibility = JavaVersion.toVersion(rootProject.minecraftTarget.java)
     }
 
     tasks.withType(JavaCompile).configureEach {
-        it.options.release = 21
+        it.options.release = rootProject.minecraftTarget.java as int
     }
 
     // Configure Maven publishing.

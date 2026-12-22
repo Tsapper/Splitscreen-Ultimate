@@ -26,10 +26,10 @@
     "simple_controller_support.mixins.json"
   ],
   "depends": {
-    "fabricloader": ">=0.19.5",
-    "minecraft": "~1.21.1",
-    "java": ">=21",
-    "architectury": ">=13.0.11",
+    "fabricloader": ">=${loader}",
+    "minecraft": "=${minecraft}",
+    "java": ">=${java}",
+    "architectury": ">=${architectury}",
     "fabric-api": "*"
   },
   "suggests": {

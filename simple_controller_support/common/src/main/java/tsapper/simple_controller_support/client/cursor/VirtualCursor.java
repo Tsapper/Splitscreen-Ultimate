@@ -2,7 +2,7 @@ package tsapper.simple_controller_support.client.cursor;
 
 import com.mojang.blaze3d.platform.Window;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import tsapper.simple_controller_support.client.compat.GuiDraw;
 
 /**
  * A mouse pointer owned by the mod, independent of the OS cursor (which needs window focus to move).
@@ -85,7 +85,7 @@ public final class VirtualCursor {
                 windowY * window.getGuiScaledHeight() / window.getScreenHeight());
     }
 
-    public void render(GuiGraphics graphics) {
+    public void render(GuiDraw graphics) {
         int left = (int) x;
         int top = (int) y;
         graphics.pose().pushPose();

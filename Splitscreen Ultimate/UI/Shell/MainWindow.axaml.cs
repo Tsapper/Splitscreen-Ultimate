@@ -81,6 +81,7 @@ public partial class MainWindow : Window
         };
         Surface.SizeChanged += (_, _) => LayoutWindows();
         ScalingChanged += (_, _) => LayoutWindows();
+        Activated += (_, _) => RestoreMainFocus();
         for (int i = 0; i < Hosts.Length; i++) {
             var host = Hosts[i];
             int slot = i + 1;

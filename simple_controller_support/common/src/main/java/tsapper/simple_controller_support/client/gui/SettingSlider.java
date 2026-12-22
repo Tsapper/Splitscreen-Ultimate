@@ -1,5 +1,7 @@
 package tsapper.simple_controller_support.client.gui;
 
+import tsapper.simple_controller_support.client.compat.ClientCompatibility;
+
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
@@ -19,7 +21,7 @@ public class SettingSlider extends AbstractSliderButton {
 
     public SettingSlider(Component label, double min, double max, double step,
                          DoubleSupplier getter, DoubleConsumer setter, DoubleFunction<Component> formatter) {
-        super(0, 0, 150, 20, Component.empty(), (Mth.clamp(getter.getAsDouble(), min, max) - min) / (max - min));
+        super(0, 0, 150, 20, ClientCompatibility.empty(), (Mth.clamp(getter.getAsDouble(), min, max) - min) / (max - min));
         this.label = label;
         this.min = min;
         this.max = max;
@@ -31,7 +33,7 @@ public class SettingSlider extends AbstractSliderButton {
 
     /** Formatter for 0..1 values shown as a percentage. */
     public static Component percent(double value) {
-        return Component.literal(Math.round(value * 100) + "%");
+        return ClientCompatibility.literal(Math.round(value * 100) + "%");
     }
 
     private double actualValue() {
@@ -41,7 +43,7 @@ public class SettingSlider extends AbstractSliderButton {
 
     @Override
     protected void updateMessage() {
-        setMessage(Component.translatable("options.generic_value", label, formatter.apply(actualValue())));
+        setMessage(ClientCompatibility.translatable("options.generic_value", label, formatter.apply(actualValue())));
     }
 
     @Override

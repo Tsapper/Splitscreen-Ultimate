@@ -17,21 +17,21 @@ ipc_protocol = 3
 [[dependencies.splitscreen_ultimate]]
 modId = "neoforge"
 type = "required"
-versionRange = "[21.1,)"
+versionRange = "[${neoforge}0,)"
 ordering = "NONE"
 side = "CLIENT"
 
 [[dependencies.splitscreen_ultimate]]
 modId = "minecraft"
 type = "required"
-versionRange = "[1.21.1,1.21.2)"
+versionRange = "[${minecraft}]"
 ordering = "NONE"
 side = "CLIENT"
 
 [[dependencies.splitscreen_ultimate]]
 modId = "architectury"
 type = "required"
-versionRange = "[13.0.11,)"
+versionRange = "[${architectury},)"
 ordering = "AFTER"
 side = "CLIENT"
 

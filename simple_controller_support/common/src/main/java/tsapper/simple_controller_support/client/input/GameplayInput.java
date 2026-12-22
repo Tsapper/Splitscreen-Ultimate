@@ -1,6 +1,7 @@
 package tsapper.simple_controller_support.client.input;
 
 import net.minecraft.client.Minecraft;
+import tsapper.simple_controller_support.client.compat.ClientCompatibility;
 import net.minecraft.client.player.Input;
 import net.minecraft.client.player.LocalPlayer;
 import tsapper.simple_controller_support.client.config.ControllerConfig;
@@ -38,7 +39,7 @@ public final class GameplayInput {
         }
         double curved = Math.pow(magnitude, config.lookCurve) / magnitude;
         double degrees = config.lookSpeed * deltaSeconds * curved;
-        if (Minecraft.getInstance().options.getCameraType().isFirstPerson() && player.isScoping()) {
+        if (ClientCompatibility.isScoping(player)) {
             degrees *= SCOPING_MULTIPLIER;
         }
         double yaw = look[0] * degrees / DEGREES_PER_TURN_UNIT;

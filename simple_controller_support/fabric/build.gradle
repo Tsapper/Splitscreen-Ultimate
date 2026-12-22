@@ -38,10 +38,14 @@ dependencies {
 }
 
 processResources {
-    inputs.property 'version', project.version
+    inputs.properties version: project.version, minecraft: rootProject.minecraft_version,
+            java: rootProject.minecraftTarget.java, loader: rootProject.fabric_loader_version,
+            architectury: rootProject.architectury_api_version
 
     filesMatching('fabric.mod.json') {
-        expand version: inputs.properties.version
+        expand version: project.version, minecraft: rootProject.minecraft_version,
+                java: rootProject.minecraftTarget.java, loader: rootProject.fabric_loader_version,
+                architectury: rootProject.architectury_api_version
     }
 }
 

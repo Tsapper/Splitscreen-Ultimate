@@ -1,5 +1,7 @@
 package tsapper.simple_controller_support.client.binding;
 
+import tsapper.simple_controller_support.client.compat.ClientCompatibility;
+
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import tsapper.simple_controller_support.client.controller.ControllerButton;
@@ -40,7 +42,7 @@ public sealed interface Binding {
 
         @Override
         public Component displayName() {
-            return Component.translatable("simple_controller_support.binding.combo", first.arrow(), second.arrow());
+            return ClientCompatibility.translatable("simple_controller_support.binding.combo", first.arrow(), second.arrow());
         }
     }
 

@@ -9,6 +9,15 @@ pluginManagement {
 
 rootProject.name = 'simple_controller_support'
 
-include 'common'
+def catalog = new groovy.json.JsonSlurper().parse(file('../minecraft-targets.json'))
+def selected = providers.gradleProperty('targetMinecraft').getOrElse(catalog.defaultMinecraft)
+def target = catalog.targets.find { it.minecraft == selected }
+if (target == null) throw new GradleException('Unsupported Minecraft target: ' + selected)
+
 include 'fabric'
-include 'neoforge'
+if (!target.legacy) {
+    include 'common'
+    if (target.neoforge) include 'neoforge'
+} else {
+    project(':fabric').projectDir = file('versions/' + selected + '/fabric')
+}

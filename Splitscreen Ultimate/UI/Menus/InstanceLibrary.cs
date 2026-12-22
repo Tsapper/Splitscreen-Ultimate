@@ -125,14 +125,23 @@ internal sealed class InstanceLibrary : MenuView
         MemoryText();
         panel.Children.Add(new TextBlock { Text = configuration == null ? "Add Minecraft instance" : "Configure Minecraft instance", FontSize = 28 });
         panel.Children.Add(new TextBlock { Text = "Name" }); panel.Children.Add(name);
-        panel.Children.Add(new TextBlock { Text = (configuration?.Target ?? MinecraftTarget.Default).Display, TextWrapping = TextWrapping.Wrap });
+        var target = configuration?.Target ?? MinecraftTarget.Default;
+        if (configuration == null) {
+            var choices = MinecraftVersions.Supported.ToArray();
+            Button? targetButton = null;
+            targetButton = Button(target.Display, () => {
+                target = choices[(Array.IndexOf(choices, target) + 1) % choices.Length];
+                targetButton!.Content = target.Display;
+            });
+            panel.Children.Add(targetButton);
+        } else panel.Children.Add(new TextBlock { Text = target.Display, TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(memoryLabel);
         panel.Children.Add(Button("Less memory", () => { memory = Math.Max(1024, memory - 512); MemoryText(); }));
         panel.Children.Add(Button("More memory", () => { memory = Math.Min(16384, memory + 512); MemoryText(); }));
         panel.Children.Add(new TextBlock { Text = "Each instance has its own saves, mods, and settings. Local players share the selected instance.", TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(error);
         var save = Button("Save", () => {
-            try { selected = store.Save(configuration?.Id, name.Text ?? "", memory); ShowLibrary(); }
+            try { selected = store.Save(configuration?.Id, name.Text ?? "", memory, target); ShowLibrary(); }
             catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException) { error.Text = e.Message; }
         });
         panel.Children.Add(save); panel.Children.Add(Button("Cancel", () => ShowLibrary()));

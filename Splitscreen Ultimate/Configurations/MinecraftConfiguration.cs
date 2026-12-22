@@ -6,8 +6,8 @@ namespace Splitscreen_Ultimate.Configurations;
 /// <summary>A saved installation/configuration, shared by the player processes in one session.</summary>
 public sealed record MinecraftConfiguration(Guid Id, string Name, int MaximumRamMb)
 {
-    public const string MinecraftVersion = "1.21.1";
-    public const string FabricLoaderVersion = "0.19.5";
+    public static string MinecraftVersion => MinecraftVersions.Default.Minecraft;
+    public static string FabricLoaderVersion => MinecraftVersions.Default.FabricLoader;
     public static readonly Guid DefaultId = Guid.Parse("00000000-0000-0000-0000-000000000001");
     public static MinecraftConfiguration Default => new(DefaultId, "Default Minecraft", 2048);
     public MinecraftTarget Target { get; init; } = MinecraftTarget.Default;

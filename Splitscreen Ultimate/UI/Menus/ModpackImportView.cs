@@ -113,7 +113,7 @@ internal sealed class ModpackImportView : MenuView
         panel.Children.Add(Button("Less memory", () => { memory = Math.Max(1024, memory - 512); ShowMemory(); }));
         panel.Children.Add(Button("More memory", () => { memory = Math.Min(16384, memory + 512); ShowMemory(); }));
         bool update = preview.Target.NeedsFabricUpdate;
-        if (update) panel.Children.Add(Label($"This pack uses Fabric Loader {preview.Target.LoaderVersion}. Importing will use {MinecraftConfiguration.FabricLoaderVersion} for splitscreen."));
+        if (update) panel.Children.Add(Label($"This pack uses Fabric Loader {preview.Target.LoaderVersion}. Importing will use {preview.Target.Profile.FabricLoader} for splitscreen."));
         error.Text = issue;
         panel.Children.Add(error);
         var confirm = Button(update ? "Update Fabric Loader and import" : "Import", () =>

@@ -1,6 +1,7 @@
 package tsapper.simple_controller_support.client.binding;
 
 import net.minecraft.client.Minecraft;
+import tsapper.simple_controller_support.client.compat.ClientCompatibility;
 import net.minecraft.client.gui.navigation.ScreenDirection;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.LocalPlayer;
@@ -93,7 +94,7 @@ public final class BuiltinActions {
                 minecraft.gui.getSpectatorGui().onMouseScrolled(-direction);
             }
         } else {
-            player.getInventory().swapPaint(direction);
+            ClientCompatibility.scrollHotbar(player, direction);
         }
     }
 }

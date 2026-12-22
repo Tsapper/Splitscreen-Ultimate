@@ -86,7 +86,7 @@ public final class ControllerInputHandler {
 
     /** Called by mixins whenever the real keyboard or mouse is used. */
     public static void onKeyboardMouseInput() {
-        PRIMARY.switchToKeyboardMouse();
+        PRIMARY.onKeyboardMouseInput(selection.mode() == ControllerSelection.Mode.ASSIGNED);
     }
 
     public static ControllerManager manager() {

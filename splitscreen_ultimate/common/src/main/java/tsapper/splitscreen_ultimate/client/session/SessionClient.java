@@ -1,17 +1,12 @@
 package tsapper.splitscreen_ultimate.client.session;
 
 import com.google.gson.*;
-import dev.architectury.event.events.client.ClientTickEvent;
-import dev.architectury.event.events.client.ClientGuiEvent;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.network.chat.Component;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.*;
-import net.minecraft.client.multiplayer.ServerData;
-import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.server.IntegratedServer;
 import org.lwjgl.glfw.GLFWNativeWin32;
 import tsapper.simple_controller_support.api.*;
+import tsapper.simple_controller_support.client.controller.ControllerAxis;
 import tsapper.simple_controller_support.client.controller.ControllerButton;
 import tsapper.splitscreen_ultimate.SplitscreenUltimateMod;
 import tsapper.splitscreen_ultimate.mixin.ConnectScreenAccessor;
@@ -46,7 +41,7 @@ public final class SessionClient {
 
     public SessionClient(LaunchConfig config) {
         this.config = config;
-        GlfwActiveWindowGuard.install();
+        GlfwActiveWindowGuard.install(GLFWNativeWin32.glfwGetWin32Window(mc.getWindow().getWindow()));
         smoke = config.main() && Boolean.getBoolean("splitscreen.smoke") ? new PrototypeSmoke() : null;
         INSTANCE = this;
         ControllerSupport.disable();
@@ -56,9 +51,7 @@ public final class SessionClient {
             external = ControllerSupport.registerExternalController("Assigned local player " + config.slot());
         }
         ControllerSupport.onFrame(this::input);
-        ClientTickEvent.CLIENT_POST.register(client -> tick());
-        ClientGuiEvent.RENDER_HUD.register((graphics, delta) -> drawError(graphics));
-        ClientGuiEvent.RENDER_POST.register((screen, graphics, mouseX, mouseY, delta) -> drawError(graphics));
+        SessionGame.register(this, this::tick);
     }
 
     private void tick() {
@@ -109,7 +102,7 @@ public final class SessionClient {
     }
 
     private void tickGuest() {
-        if (!clientReady && mc.isGameLoadFinished() && mc.getOverlay() == null) {
+        if (!clientReady && SessionGame.ready(mc)) {
             clientReady = true;
             ipc.send(IpcClient.message("clientReady"));
         }
@@ -127,7 +120,7 @@ public final class SessionClient {
             joined = true;
             ipc.send(attemptMessage("worldReady"));
         } else if (System.nanoTime() - connectingSince > (smokeTimeout ? 2_000_000_000L : 45_000_000_000L)) {
-            guestFailed(Component.translatable("splitscreen_ultimate.join_timeout").getString());
+            guestFailed(SessionGame.text("splitscreen_ultimate.join_timeout").getString());
         }
     }
 
@@ -251,12 +244,12 @@ public final class SessionClient {
                         if (p.get("ready").getAsBoolean()) ready++;
                         if (p.get("world").getAsBoolean()) inWorld++;
                         String status = p.get("status").getAsString();
-                        lines.add(Component.translatable("splitscreen_ultimate.player_status", slot, status).getString());
+                        lines.add(SessionGame.text("splitscreen_ultimate.player_status", slot, status).getString());
                         var local = players.get(slot); if (local != null) {
                             local.launched = p.get("launched").getAsBoolean(); local.ready = p.get("ready").getAsBoolean(); local.world = p.get("world").getAsBoolean();
                         }
                     }
-                    lines.addFirst(Component.translatable("splitscreen_ultimate.counts", launched, ready, inWorld).getString());
+                    lines.add(0, SessionGame.text("splitscreen_ultimate.counts", launched, ready, inWorld).getString());
                     statusLines = List.copyOf(lines);
                 }
                 case "connect" -> {
@@ -273,7 +266,7 @@ public final class SessionClient {
                 case "smokeDisconnect" -> {
                     if (!config.main() && Boolean.getBoolean("splitscreen.smoke") && joined && mc.level != null) {
                         mc.level.disconnect();
-                        mc.disconnect(new TitleScreen());
+                        SessionGame.disconnect(mc, new TitleScreen());
                     }
                 }
                 case "activate" -> {
@@ -285,7 +278,7 @@ public final class SessionClient {
                 }
                 case "controllerStatus" -> {
                     if (!config.main() && !message.get("connected").getAsBoolean()) {
-                        external.clear(); error = Component.translatable("splitscreen_ultimate.controller_disconnected").getString();
+                        external.clear(); error = SessionGame.text("splitscreen_ultimate.controller_disconnected").getString();
                     } else error = "";
                 }
                 case "input" -> {
@@ -293,7 +286,7 @@ public final class SessionClient {
                             || !config.route().equals(message.get("route").getAsString())) break;
                     long seq = message.get("sequence").getAsLong(); if (seq <= lastSequence) break;
                     lastSequence = seq;
-                    external.submit(IpcClient.GSON.fromJson(message.get("sample"), ControllerSample.class));
+                    external.submit(readSample(message.getAsJsonObject("sample")));
                     if (Boolean.getBoolean("splitscreen.smoke") && message.getAsJsonObject("sample").getAsJsonArray("down").toString().contains("\"A\""))
                         SplitscreenUltimateMod.LOGGER.info("SPLITSCREEN_SMOKE guest received A (active {})", active);
                 }
@@ -304,6 +297,15 @@ public final class SessionClient {
             SplitscreenUltimateMod.LOGGER.error("Session message failed", exception);
             if (!config.main()) { ControllerSupport.disable(); external.clear(); }
         }
+    }
+    private static ControllerSample readSample(JsonObject sample) {
+        Map<ControllerAxis, Float> axes = new EnumMap<>(ControllerAxis.class);
+        Set<ControllerButton> down = EnumSet.noneOf(ControllerButton.class);
+        for (var entry : sample.getAsJsonObject("axes").entrySet()) {
+            axes.put(ControllerAxis.valueOf(entry.getKey()), entry.getValue().getAsFloat());
+        }
+        for (var button : sample.getAsJsonArray("down")) down.add(ControllerButton.valueOf(button.getAsString()));
+        return new ControllerSample(axes, down);
     }
     private void refreshGuestNames() {
         var names = new HashSet<String>();
@@ -324,12 +326,8 @@ public final class SessionClient {
         error = "";
         lastSequence = -1;
         joinParent = new GuestReturnScreen();
-        String address = LaunchConfig.LOOPBACK + ":" + port;
         try {
-            ConnectScreen.startConnecting(joinParent, mc, ServerAddress.parseString(address),
-                    new ServerData("Local splitscreen", address, ServerData.Type.LAN), false, null);
-            if (!(mc.screen instanceof ConnectScreen screen)) throw new IllegalStateException("Connection screen did not open");
-            connector = screen;
+            connector = SessionGame.open(mc, joinParent, port);
             connectingSince = System.nanoTime();
             ipc.send(attemptMessage("worldLoading"));
         } catch (Exception exception) {
@@ -341,7 +339,7 @@ public final class SessionClient {
     private void guestFailed(String reason) {
         var message = attemptMessage("joinFailed");
         error = reason == null || reason.isBlank()
-                ? Component.translatable("splitscreen_ultimate.join_failed").getString() : reason;
+                ? SessionGame.text("splitscreen_ultimate.join_failed").getString() : reason;
         message.addProperty("error", error);
         ipc.send(message);
         leaveGuest();
@@ -354,12 +352,12 @@ public final class SessionClient {
         external.clear();
         var message = attemptMessage("guestLeft");
         message.addProperty("error", reason == null
-                ? Component.translatable("splitscreen_ultimate.guest_left").getString() : reason);
+                ? SessionGame.text("splitscreen_ultimate.guest_left").getString() : reason);
         ipc.send(message);
     }
 
     private static String disconnectReason(DisconnectedScreen screen) {
-        return ((DisconnectedScreenAccessor) screen).su$details().reason().getString();
+        return SessionGame.disconnectReason(screen);
     }
 
     private void leaveGuest() {
@@ -369,24 +367,14 @@ public final class SessionClient {
         external.clear();
         cancelConnector();
         if (mc.level != null) mc.level.disconnect();
-        mc.disconnect(new GenericMessageScreen(Component.translatable("splitscreen_ultimate.waiting_for_host")));
+        SessionGame.disconnect(mc, SessionGame.waitingScreen());
     }
 
     private void cancelConnector() {
         ConnectScreen screen = connector;
         connector = null;
         if (screen == null) return;
-        synchronized (screen) {
-            var access = (ConnectScreenAccessor) screen;
-            access.su$setAborted(true);
-            var future = access.su$channelFuture();
-            if (future != null) {
-                future.cancel(false);
-                future.channel().close();
-            }
-            var connection = access.su$connection();
-            if (connection != null) connection.disconnect(ConnectScreen.ABORT_CONNECTION);
-        }
+        SessionGame.cancel(screen);
     }
 
     public boolean isObsoleteJoinError(Screen screen) {
@@ -404,20 +392,7 @@ public final class SessionClient {
     private boolean currentAttempt(JsonObject message) {
         return message.get("generation").getAsLong() == generation && message.get("attempt").getAsLong() == attempt;
     }
-    private void drawError(GuiGraphics graphics) {
-        if (config.main() || mc.font == null) return;
-        int width = mc.getWindow().getGuiScaledWidth();
-        if (!joined && connector != null && mc.screen instanceof ConnectScreen) {
-            graphics.drawCenteredString(mc.font, Component.translatable("splitscreen_ultimate.loading_world"),
-                    width / 2, 12, 0xFFFFFF);
-        }
-        if (error.isEmpty()) return;
-        int height = mc.getWindow().getGuiScaledHeight();
-        var lines = mc.font.split(Component.literal(error), Math.max(40, width - 32));
-        int top = height / 2 - lines.size() * 5;
-        graphics.fill(8, top - 8, width - 8, top + lines.size() * 10 + 6, 0xCC000000);
-        for (var line : lines) { graphics.drawString(mc.font, line, (width - mc.font.width(line)) / 2, top, 0xFFFFFF); top += 10; }
-    }
+    public boolean loading() { return !joined && connector != null; }
     public boolean expectedGuest(String name) { return guestNames.contains(name); }
     public void beforeDisconnect(Screen next) {
         if (!config.main()) {

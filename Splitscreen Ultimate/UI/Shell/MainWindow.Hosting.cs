@@ -100,6 +100,7 @@ public partial class MainWindow
                 }
             }
         }
+        FocusMainGame();
         if (statusChanged) BroadcastStatus();
     }
 }

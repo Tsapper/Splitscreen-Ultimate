@@ -17,10 +17,15 @@ public abstract class TitleScreenMixin extends Screen {
         var session = SessionClient.INSTANCE;
         if (session == null || !session.main()) return;
         int y = 8;
-        graphics.fill(4, 4, 300, 40 + session.statusLines().size() * 11, 0xB0000000);
-        graphics.drawString(font, Component.translatable(session.mainHasController()
+        boolean hasController = session.mainHasController();
+        graphics.fill(4, 4, 300, (hasController ? 53 : 40) + session.statusLines().size() * 11, 0xB0000000);
+        graphics.drawString(font, Component.translatable(hasController
                 ? "splitscreen_ultimate.join" : "splitscreen_ultimate.claim_main"), 8, y, 0xFFFFFF);
         y += 13;
+        if (hasController) {
+            graphics.drawString(font, Component.translatable("splitscreen_ultimate.physical_input"), 8, y, 0xDDDDDD);
+            y += 13;
+        }
         for (String line : session.statusLines()) { graphics.drawString(font, line, 8, y, 0xDDDDDD); y += 11; }
         if (!session.error().isEmpty()) graphics.drawString(font, font.plainSubstrByWidth(session.error(), 280), 8, y + 2, 0xFF7777);
     }

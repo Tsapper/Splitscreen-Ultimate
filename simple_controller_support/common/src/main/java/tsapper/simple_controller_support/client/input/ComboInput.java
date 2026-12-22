@@ -1,10 +1,12 @@
 package tsapper.simple_controller_support.client.input;
 
+import tsapper.simple_controller_support.client.compat.ClientCompatibility;
+
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import tsapper.simple_controller_support.client.compat.GuiDraw;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import org.jetbrains.annotations.Nullable;
@@ -57,12 +59,12 @@ public final class ComboInput {
     }
 
     /** Panel on the left edge: the first direction as title, then one row per second direction. */
-    public void render(GuiGraphics graphics) {
+    public void render(GuiDraw graphics) {
         if (pending == null) {
             return;
         }
         Font font = Minecraft.getInstance().font;
-        Component title = Component.literal(pending.arrow() + " ").append(pending.displayName())
+        Component title = ClientCompatibility.literal(pending.arrow() + " ").append(pending.displayName())
                 .withStyle(ChatFormatting.YELLOW);
         Component[] rows = new Component[DIRECTIONS.length];
         int width = font.width(title);
@@ -97,11 +99,11 @@ public final class ComboInput {
 
     private Component row(Font font, ControllerButton second) {
         List<BindingAction> actions = BindingManager.actionsForCombo(pending, second);
-        MutableComponent row = Component.literal(second.arrow() + "  ").withStyle(ChatFormatting.YELLOW);
+        MutableComponent row = ClientCompatibility.literal(second.arrow() + "  ").withStyle(ChatFormatting.YELLOW);
         if (actions.isEmpty()) {
-            return row.append(Component.literal("—").withStyle(ChatFormatting.DARK_GRAY));
+            return row.append(ClientCompatibility.literal("—").withStyle(ChatFormatting.DARK_GRAY));
         }
-        MutableComponent names = Component.empty();
+        MutableComponent names = ClientCompatibility.empty();
         for (int i = 0; i < actions.size(); i++) {
             if (i > 0) {
                 names.append(", ");
@@ -110,7 +112,7 @@ public final class ComboInput {
         }
         Component shown = names;
         if (font.width(names) > MAX_NAME_WIDTH) {
-            shown = Component.literal(font.plainSubstrByWidth(names.getString(), MAX_NAME_WIDTH - 6) + "...");
+            shown = ClientCompatibility.literal(font.plainSubstrByWidth(names.getString(), MAX_NAME_WIDTH - 6) + "...");
         }
         return row.append(shown.copy().withStyle(ChatFormatting.WHITE));
     }

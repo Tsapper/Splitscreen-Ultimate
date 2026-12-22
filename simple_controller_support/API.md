@@ -94,11 +94,12 @@ Cross-process matching, launch arguments, IPC, and session-wide controller owner
 outside this API. The current splitscreen prototype avoids physical-device matching by forwarding
 samples from its main process into generic external controllers in guest processes.
 
-A consuming mod should compile against this mod's matching Minecraft 1.21.1 artifacts and
-declare Simple Controller Support as a required client dependency in both loader metadata
-files. Use a compatible version range for the API. Keep this mod separately installed at
+A consuming mod should compile against this mod's matching Minecraft and loader artifacts and
+declare Simple Controller Support as a required client dependency in loader metadata.
+Use a compatible version range for the API. Keep this mod separately installed at
 runtime; do not shade another copy into the consuming mod. Splitscreen Ultimate now consumes
-the 1.1.0 common/platform artifacts using group-filtered `mavenLocal()` resolution.
+the 1.1.0 version-qualified artifacts using group-filtered `mavenLocal()` resolution,
+for example `simple_controller_support-common-1.21.1` or `simple_controller_support-fabric-1.16.1`.
 
 ## External gamepads and physical input (1.1.0)
 
@@ -117,7 +118,9 @@ neutral input. A closed source must not be submitted again.
 
 `ControllerSupport.setPhysicalInputEnabled(false)` gates real keyboard, typed-character, mouse,
 and physical modifier polling while preserving synthetic controller events. The default is true;
-call true explicitly to restore physical input. This is generic input policy, not a session or IPC
+call true explicitly to restore physical input. With an explicit controller assignment, real
+keyboard or mouse use releases held controller actions and waits for neutral controller input
+before the assigned controller can take over again. This is generic input policy, not a session or IPC
 feature. No launcher parsing, controller routing, or joins are implemented in this mod.
 
 ## Validation

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
@@ -10,16 +11,17 @@ using Splitscreen_Ultimate.Sessions;
 
 namespace Splitscreen_Ultimate.Launching;
 
-internal sealed class RequiredMods(RequiredModArtifacts artifacts)
+internal sealed class RequiredMods(RequiredModArtifacts artifacts, bool replaceFirstParty = false)
 {
     public async Task Prepare(string game, MinecraftTarget target, CancellationToken cancellation)
     {
         string mods = Path.Combine(game, "mods");
         Directory.CreateDirectory(mods);
         var required = new HashSet<string>(StringComparer.Ordinal) {
-            RequiredModArtifacts.Architectury, RequiredModArtifacts.Splitscreen, RequiredModArtifacts.Controller
+            RequiredModArtifacts.Splitscreen, RequiredModArtifacts.Controller
         };
-        if (target.Loader == ModLoader.Fabric) required.Add(RequiredModArtifacts.FabricApi);
+        if (target.Profile.ArchitecturyApi != null) required.Add(RequiredModArtifacts.Architectury);
+        if (target.Loader == ModLoader.Fabric) required.Add(target.Profile.FabricApiId);
         var installed = Directory.EnumerateFiles(mods, "*.jar")
             .SelectMany(file => RequiredModMetadata.Read(file, required)).ToLookup(mod => mod.Id);
         var picked = new Dictionary<string, RequiredModMetadata>();
@@ -35,9 +37,20 @@ internal sealed class RequiredMods(RequiredModArtifacts artifacts)
             picked.Add(id, matching[0]);
         }
         var replaced = new List<string>();
-        if (artifacts.IsBundled) {
+        // A legacy Fabric API Maven aggregate has metadata but no nested
+        // modules. Replace incomplete copies while retaining complete APIs
+        // from imported packs (including separately installed modules).
+        if (target.Profile.FabricApiDistribution != null &&
+            picked.TryGetValue(target.Profile.FabricApiId, out var legacyApi) &&
+            !HasLegacyFabricModules(legacyApi.File, mods)) {
+            if (RequiredModMetadata.Read(legacyApi.File, null).Any(mod => mod.Id != legacyApi.Id))
+                throw new InvalidDataException($"{Path.GetFileName(legacyApi.File)} includes other mods. Separate Fabric API before replacing it.");
+            picked.Remove(legacyApi.Id);
+            replaced.Add(legacyApi.File);
+        }
+        if (artifacts.IsBundled || replaceFirstParty) {
             foreach (string id in required.Where(RequiredModArtifacts.IsFirstParty)) {
-                string bundled = artifacts.FirstPartyJar(id, target.Loader);
+                string bundled = artifacts.FirstPartyJar(id, target);
                 if (!File.Exists(bundled)) throw new FileNotFoundException($"The installed release is missing {id} for {target.Loader}.");
                 if (!picked.TryGetValue(id, out var current) || SameContents(current.File, bundled)) continue;
                 // Never remove an archive that also provides another mod.
@@ -58,7 +71,7 @@ internal sealed class RequiredMods(RequiredModArtifacts artifacts)
         var archived = new List<(string Original, string Backup)>();
         try {
             foreach (string id in missing) {
-                string file = await artifacts.Stage(id, target.Loader, staging, cancellation);
+                string file = await artifacts.Stage(id, target, staging, cancellation);
                 var actual = RequiredModMetadata.Read(file, required).Where(mod => mod.Loader == target.Loader).ToArray();
                 if (actual.Length != 1 || actual[0].Id != id)
                     throw new InvalidDataException($"{Path.GetFileName(file)} does not provide {id} for {target.Loader}.");
@@ -101,11 +114,28 @@ internal sealed class RequiredMods(RequiredModArtifacts artifacts)
         return first.Length == second.Length && SHA256.HashData(first).SequenceEqual(SHA256.HashData(second));
     }
 
+    private static bool HasLegacyFabricModules(string api, string mods)
+    {
+        var missing = new HashSet<string>(StringComparer.Ordinal) { "fabric-rendering-v1", "fabric-lifecycle-events-v1" };
+        using (var zip = ZipFile.OpenRead(api)) {
+            missing.RemoveWhere(id => zip.Entries.Any(entry =>
+                entry.FullName.StartsWith($"META-INF/jars/{id}-", StringComparison.Ordinal) &&
+                entry.FullName.EndsWith(".jar", StringComparison.Ordinal)));
+        }
+        if (missing.Count == 0) return true;
+        foreach (string file in Directory.EnumerateFiles(mods, "*.jar")) {
+            foreach (var module in RequiredModMetadata.Read(file, missing).Where(mod => mod.Loader == ModLoader.Fabric))
+                missing.Remove(module.Id);
+            if (missing.Count == 0) return true;
+        }
+        return false;
+    }
+
     private static void CheckCompatibility(Dictionary<string, RequiredModMetadata> installed, MinecraftTarget target)
     {
         var versions = installed.ToDictionary(pair => pair.Key, pair => pair.Value.Version);
         versions["minecraft"] = target.GameVersion;
-        versions["java"] = "21";
+        versions["java"] = target.Profile.Java.ToString();
         versions[target.Loader == ModLoader.Fabric ? "fabricloader" : "neoforge"] = target.LoaderVersion;
         foreach (var mod in installed.Values) {
             string file = Path.GetFileName(mod.File);

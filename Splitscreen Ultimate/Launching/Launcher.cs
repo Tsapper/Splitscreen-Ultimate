@@ -51,10 +51,12 @@ public sealed class Launcher
         Directory.CreateDirectory(gameDir);
         var artifacts = new RequiredModArtifacts(workspace, PackHttp.Shared,
             workspace == null ? Path.Combine(AppContext.BaseDirectory, "bundled-mods") : null);
-        if (!artifacts.IsBundled && configuration.Pack == null && target == MinecraftTarget.Default)
-            StageLegacyMods(gameDir, artifacts);
+        if (!artifacts.IsBundled && configuration.Pack == null && target == MinecraftTarget.Default &&
+            target.Profile.ArchitecturyApi != null)
+            StageDefaultDevelopmentMods(gameDir, target, artifacts);
         else
-            await Task.Run(() => new RequiredMods(artifacts).Prepare(gameDir, target, cancellation), cancellation);
+            await Task.Run(() => new RequiredMods(artifacts, replaceFirstParty: configuration.Pack == null)
+                .Prepare(gameDir, target, cancellation), cancellation);
         StageOptions(gameDir);
 
         var installer = new MinecraftLauncher(Paths(MinecraftDirectory));
@@ -63,16 +65,24 @@ public sealed class Launcher
             id = $"fabric-loader-{target.LoaderVersion}-{target.GameVersion}";
             string directory = Path.Combine(installer.MinecraftPath.Versions, id);
             string versionFile = Path.Combine(directory, id + ".json");
-            if (!File.Exists(versionFile)) {
-                string profile = await http.GetStringAsync(
+            bool exists = File.Exists(versionFile);
+            string profile = exists
+                ? await File.ReadAllTextAsync(versionFile, cancellation)
+                : await http.GetStringAsync(
                     $"https://meta.fabricmc.net/v2/versions/loader/{target.GameVersion}/{target.LoaderVersion}/profile/json", cancellation);
-                if (JsonNode.Parse(profile)?["id"]?.GetValue<string>() != id)
-                    throw new InvalidDataException("Fabric Meta returned a different loader profile than requested.");
+            var metadata = JsonNode.Parse(profile)!.AsObject();
+            if (metadata["id"]?.GetValue<string>() != id)
+                throw new InvalidDataException("Fabric loader profile has a different ID than requested.");
+            if (!exists || metadata["javaVersion"]?["component"]?.GetValue<string>() != target.Profile.JavaComponent ||
+                metadata["javaVersion"]?["majorVersion"]?.GetValue<int>() != target.Profile.Java) {
+                metadata["javaVersion"] = new JsonObject {
+                    ["component"] = target.Profile.JavaComponent, ["majorVersion"] = target.Profile.Java
+                };
                 Directory.CreateDirectory(directory);
                 string temporary = versionFile + ".tmp";
                 try {
-                    await File.WriteAllTextAsync(temporary, profile, cancellation);
-                    File.Move(temporary, versionFile);
+                    await File.WriteAllTextAsync(temporary, metadata.ToJsonString(), cancellation);
+                    File.Move(temporary, versionFile, overwrite: exists);
                 } finally {
                     if (File.Exists(temporary)) File.Delete(temporary);
                 }
@@ -140,7 +150,7 @@ public sealed class Launcher
             throw;
         }
     }
-    private static void StageLegacyMods(string gameDir, RequiredModArtifacts artifacts)
+    private static void StageDefaultDevelopmentMods(string gameDir, MinecraftTarget target, RequiredModArtifacts artifacts)
     {
         string cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".gradle", "caches", "modules-2", "files-2.1");
         string Cached(string group, string artifact, string version) {
@@ -149,13 +159,14 @@ public sealed class Launcher
                 ?? throw new FileNotFoundException($"Missing cached {artifact} {version}; build the Fabric mods first.");
         }
         string[] jars = {
-            artifacts.WorkspaceJar(RequiredModArtifacts.Controller, ModLoader.Fabric),
-            artifacts.WorkspaceJar(RequiredModArtifacts.Splitscreen, ModLoader.Fabric),
-            Cached("dev.architectury", "architectury-fabric", "13.0.11"),
-            Cached("net.fabricmc.fabric-api", "fabric-api", "0.116.17+1.21.1") };
+            artifacts.WorkspaceJar(RequiredModArtifacts.Controller, target),
+            artifacts.WorkspaceJar(RequiredModArtifacts.Splitscreen, target),
+            Cached("dev.architectury", "architectury-fabric", target.Profile.ArchitecturyApi!),
+            Cached("net.fabricmc.fabric-api", "fabric-api", target.Profile.FabricApi) };
         foreach (string jar in jars) if (!File.Exists(jar)) throw new FileNotFoundException("Build the prototype first: " + jar);
         string mods = Path.Combine(gameDir, "mods"); Directory.CreateDirectory(mods);
-        string[] managed = { "simple_controller_support", "splitscreen_ultimate", "architectury", "fabric-api" };
+        string[] managed = { RequiredModArtifacts.Controller, RequiredModArtifacts.Splitscreen,
+            RequiredModArtifacts.Architectury, target.Profile.FabricApiId };
         foreach (string old in Directory.EnumerateFiles(mods, "*.jar")) {
             using var zip = ZipFile.OpenRead(old); var metadata = zip.GetEntry("fabric.mod.json"); if (metadata == null) continue;
             using var reader = new StreamReader(metadata.Open());

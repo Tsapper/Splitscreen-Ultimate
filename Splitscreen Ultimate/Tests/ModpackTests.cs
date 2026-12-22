@@ -47,9 +47,9 @@ internal static class ModpackTests
             string controller = Path.Combine(mods, "simple_controller_support.jar");
             string splitscreen = Path.Combine(mods, "old-splitscreen.jar");
             string architecture = Path.Combine(mods, "pack-architectury.jar");
-            string bundledController = artifacts.FirstPartyJar(RequiredModArtifacts.Controller, loader);
-            string bundledSplitscreen = artifacts.FirstPartyJar(RequiredModArtifacts.Splitscreen, loader);
             var target = loader == ModLoader.Fabric ? MinecraftTarget.Default : new MinecraftTarget("1.21.1", loader, "21.1.248");
+            string bundledController = artifacts.FirstPartyJar(RequiredModArtifacts.Controller, target);
+            string bundledSplitscreen = artifacts.FirstPartyJar(RequiredModArtifacts.Splitscreen, target);
             if (loader == ModLoader.Fabric) {
                 FabricJar(controller, RequiredModArtifacts.Controller, "1.1.0");
                 FabricJar(splitscreen, RequiredModArtifacts.Splitscreen, "1.0.0", 2);
@@ -86,6 +86,35 @@ internal static class ModpackTests
             await prepare.Prepare(game, target, default);
             check(Directory.GetFiles(backups, "*.jar", SearchOption.AllDirectories).Length == 2, "Unchanged bundled mods are not replaced again");
         }
+        var legacy = new MinecraftTarget("1.16.1", ModLoader.Fabric, "0.19.5");
+        legacy.Validate();
+        check(MinecraftVersions.Supported.Contains(legacy) &&
+            MinecraftVersions.Supported.Count(target => target.GameVersion == "1.16.1") == 1 &&
+            legacy.Profile.Java == 17, "Catalog lists the Fabric-only legacy target and its Java requirement");
+        string legacyLibrary = Path.Combine(root, "legacy-library.json");
+        var created = new ConfigurationStore(legacyLibrary).Save(null, "Legacy Minecraft", 2048, legacy);
+        check(new ConfigurationStore(legacyLibrary).Configurations.Any(configuration =>
+            configuration.Id == created.Id && configuration.Target == legacy), "A new legacy plain instance keeps its Minecraft and loader selection");
+        await Expect<InvalidDataException>(() => Task.Run(() =>
+            (legacy with { Loader = ModLoader.NeoForge, LoaderVersion = "21.1.248" }).Validate()), "unsupported");
+        string legacyGame = Path.Combine(root, "packaged-legacy");
+        FabricJar(artifacts.FirstPartyJar(RequiredModArtifacts.Controller, legacy), RequiredModArtifacts.Controller, "1.1.0",
+            dependencies: new { minecraft = "=1.16.1", java = ">=17", fabric = "*" });
+        FabricJar(artifacts.FirstPartyJar(RequiredModArtifacts.Splitscreen, legacy), RequiredModArtifacts.Splitscreen, "1.0.0", 3,
+            new { minecraft = "=1.16.1", java = ">=17", fabric = "*" });
+        string legacyApi = Path.Combine(bundle, "1.16.1", "fabric", "fabric.jar");
+        WriteArchive(legacyApi, ("fabric.mod.json", """{"id":"fabric","version":"0.18.0+build.387-1.16.1","depends":{"minecraft":"=1.16.1"}}"""),
+            ("META-INF/jars/fabric-rendering-v1-test.jar", "test module"),
+            ("META-INF/jars/fabric-lifecycle-events-v1-test.jar", "test module"));
+        FabricJar(Path.Combine(legacyGame, "mods", "fabric.jar"), "fabric", "0.18.0+build.387-1.16.1",
+            dependencies: new { minecraft = "=1.16.1" });
+        await prepare.Prepare(legacyGame, legacy, default);
+        check(Directory.GetFiles(Path.Combine(legacyGame, "mods"), "*.jar").Length == 3 &&
+            File.ReadAllBytes(Path.Combine(legacyGame, "mods", "fabric.jar")).SequenceEqual(File.ReadAllBytes(legacyApi)),
+            "Legacy preflight stages its own two mods and repairs an incomplete Fabric API");
+        await prepare.Prepare(legacyGame, legacy, default);
+        check(Directory.GetFiles(Path.Combine(legacyGame, "splitscreen-mod-backups"), "*.jar", SearchOption.AllDirectories).Length == 1,
+            "Legacy preflight retains the complete Fabric API on later launches");
     }
 
     private static async Task Modrinth(string root, Action<bool, string> check)
@@ -238,9 +267,9 @@ internal static class ModpackTests
         }));
         var artifacts = new RequiredModArtifacts(workspace, new PackHttp(client));
         var prepare = new RequiredMods(artifacts);
-        FabricJar(artifacts.WorkspaceJar("splitscreen_ultimate", ModLoader.Fabric), "splitscreen_ultimate", "1.0.0", 3,
+        FabricJar(artifacts.WorkspaceJar("splitscreen_ultimate", MinecraftTarget.Default), "splitscreen_ultimate", "1.0.0", 3,
             new { simple_controller_support = ">=1.1.0 <2.0.0", fabricloader = ">=0.19.5", architectury = ">=13.0.11", minecraft = "~1.21.1" });
-        FabricJar(artifacts.WorkspaceJar("simple_controller_support", ModLoader.Fabric), "simple_controller_support", "1.1.0");
+        FabricJar(artifacts.WorkspaceJar("simple_controller_support", MinecraftTarget.Default), "simple_controller_support", "1.1.0");
         string architectury = Path.Combine(mods, "from-pack.jar");
         FabricJar(architectury, "architectury", "13.0.12", dependencies: new { minecraft = new[] { "~1.21.1", "1.20.x" } });
         byte[] original = File.ReadAllBytes(architectury);
@@ -270,7 +299,7 @@ internal static class ModpackTests
         File.Delete(Path.Combine(mods, "duplicate.jar"));
         FabricJar(architectury, "architectury", "13.0.10");
         await Expect<InvalidDataException>(() => prepare.Prepare(game, MinecraftTarget.Default, default), "13.0.10");
-        FabricJar(Path.Combine(mods, "splitscreen_ultimate-fabric-1.0.0.jar"), "splitscreen_ultimate", "1.0.0");
+        FabricJar(Path.Combine(mods, "splitscreen_ultimate.jar"), "splitscreen_ultimate", "1.0.0");
         await Expect<InvalidDataException>(() => prepare.Prepare(game, MinecraftTarget.Default, default), "IPC version 3");
 
         string neo = Path.Combine(root, "preflight-neo");
@@ -278,7 +307,7 @@ internal static class ModpackTests
         var neoTarget = new MinecraftTarget("1.21.1", ModLoader.NeoForge, "21.1.248");
         NeoJar(Path.Combine(neoMods, "architectury.jar"), "architectury", "13.0.11");
         NeoJar(Path.Combine(neoMods, "controller.jar"), "simple_controller_support", "1.1.0");
-        NeoJar(artifacts.WorkspaceJar("splitscreen_ultimate", ModLoader.NeoForge), "splitscreen_ultimate", "1.0.0", 3);
+        NeoJar(artifacts.WorkspaceJar("splitscreen_ultimate", neoTarget), "splitscreen_ultimate", "1.0.0", 3);
         await prepare.Prepare(neo, neoTarget, default);
         check(Directory.EnumerateFiles(neoMods, "*.jar").Count() == 3, "NeoForge preflight accepts TOML dependencies and does not require Fabric API");
         FabricJar(Path.Combine(neoMods, "architectury.jar"), "architectury", "13.0.11");

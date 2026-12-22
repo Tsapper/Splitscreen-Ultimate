@@ -118,6 +118,10 @@ public sealed class OverlayTestApp : Application
         SetFocus(game);
         IntPtr focus = GetFocus();
         Check(focus == game, "Native game surface received focus");
+        SetFocus(root);
+        Check(GetFocus() == root, "Launcher received keyboard focus");
+        WindowEmbedder.RestoreKeyboardFocus(game, root);
+        Check(GetFocus() == game, "Main game recovered keyboard focus from launcher");
         status.Status.Text = string.Join(" · ", Enumerable.Repeat("Player status and controller disconnected — press A to reconnect", 8));
         host.Refresh();
         await Settle();

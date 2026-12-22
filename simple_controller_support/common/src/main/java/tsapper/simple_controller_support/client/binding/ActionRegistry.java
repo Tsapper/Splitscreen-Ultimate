@@ -24,13 +24,13 @@ public final class ActionRegistry {
     private static final List<String> CATEGORY_ORDER = List.of(
             BuiltinActions.CATEGORY_MENUS,
             BuiltinActions.CATEGORY_GAMEPLAY,
-            KeyMapping.CATEGORY_MOVEMENT,
-            KeyMapping.CATEGORY_GAMEPLAY,
-            KeyMapping.CATEGORY_INVENTORY,
-            KeyMapping.CATEGORY_CREATIVE,
-            KeyMapping.CATEGORY_MULTIPLAYER,
-            KeyMapping.CATEGORY_INTERFACE,
-            KeyMapping.CATEGORY_MISC);
+            "key.categories.movement",
+            "key.categories.gameplay",
+            "key.categories.inventory",
+            "key.categories.creative",
+            "key.categories.multiplayer",
+            "key.categories.ui",
+            "key.categories.misc");
 
     private static List<BindingAction> actions = List.of();
     private static Map<String, BindingAction> byId = Map.of();

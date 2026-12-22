@@ -8,8 +8,9 @@ import tsapper.splitscreen_ultimate.SplitscreenUltimateMod;
 /**
  * GLFW 3.3.x polls GetActiveWindow then dereferences its global "GLFW" Win32 property. SetParent
  * joins input queues across processes, so that HWND can belong to another JVM and its property is
- * a foreign address. Guard only GLFW's GetActiveWindow import in this process; leave Windows and
- * every other module untouched. The callback and original function live for this process's lifetime.
+ * a foreign address. An embedded game with keyboard focus also needs to be recognized as active
+ * when Windows reports its launcher parent as the active top-level window. Guard only GLFW's
+ * GetActiveWindow import in this process. The callback and original function live for this process's lifetime.
  */
 public final class GlfwActiveWindowGuard {
     public interface ActiveWindowCallback extends StdCallLibrary.StdCallCallback { Pointer invoke(); }
@@ -19,7 +20,7 @@ public final class GlfwActiveWindowGuard {
     private static final NativeLibrary USER = NativeLibrary.getInstance("user32");
     private GlfwActiveWindowGuard() { }
 
-    public static void install() {
+    public static void install(long gameHwnd) {
         if (callback != null) return;
         if (Native.POINTER_SIZE != 8) throw new IllegalStateException("Prototype embedding requires 64-bit Windows");
         Pointer module = KERNEL.getFunction("GetModuleHandleW").invokePointer(new Object[] { new WString("glfw.dll") });
@@ -28,6 +29,10 @@ public final class GlfwActiveWindowGuard {
         if (module.getInt(pe) != 0x4550 || module.getShort(pe + 24) != 0x20b) throw new IllegalStateException("Unsupported GLFW PE format");
         long imports = Integer.toUnsignedLong(module.getInt(pe + 24 + 112 + 8));
         int ownPid = KERNEL.getFunction("GetCurrentProcessId").invokeInt(new Object[0]);
+        Pointer game = Pointer.createConstant(gameHwnd);
+        Function getFocus = USER.getFunction("GetFocus");
+        Function getAncestor = USER.getFunction("GetAncestor");
+        Function getProcess = USER.getFunction("GetWindowThreadProcessId");
         for (long descriptor = imports; module.getInt(descriptor + 12) != 0; descriptor += 20) {
             String library = module.getString(Integer.toUnsignedLong(module.getInt(descriptor + 12)));
             if (!library.equalsIgnoreCase("user32.dll")) continue;
@@ -43,8 +48,11 @@ public final class GlfwActiveWindowGuard {
                 callback = () -> {
                     Pointer active = original.invokePointer(new Object[0]);
                     if (active == null) return null;
+                    // A focused child is the effective active GLFW window in an embedded session.
+                    if (game.equals(getFocus.invokePointer(new Object[0]))
+                            && active.equals(getAncestor.invokePointer(new Object[] { game, 2 }))) return game;
                     var pid = new IntByReference();
-                    USER.getFunction("GetWindowThreadProcessId").invokeInt(new Object[] { active, pid });
+                    getProcess.invokeInt(new Object[] { active, pid });
                     return pid.getValue() == ownPid ? active : null;
                 };
                 IntByReference oldProtection = new IntByReference();

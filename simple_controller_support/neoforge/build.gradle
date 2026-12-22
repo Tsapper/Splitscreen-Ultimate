@@ -42,10 +42,11 @@ dependencies {
 }
 
 processResources {
-    inputs.property 'version', project.version
+    inputs.properties version: project.version, minecraft: rootProject.minecraft_version,
+            neoforge: rootProject.minecraftTarget.neoforgePrefix, architectury: rootProject.architectury_api_version
 
     filesMatching('META-INF/neoforge.mods.toml') {
-        expand version: inputs.properties.version
+        expand version: project.version, minecraft: rootProject.minecraft_version, neoforge: rootProject.minecraftTarget.neoforgePrefix, architectury: rootProject.architectury_api_version
     }
 }
 

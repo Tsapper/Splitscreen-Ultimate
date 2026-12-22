@@ -1,8 +1,6 @@
 package tsapper.splitscreen_ultimate.client.session;
 
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.server.IntegratedServer;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
 import net.minecraft.client.server.LanServerPinger;
 import java.io.IOException;
@@ -37,10 +35,7 @@ public final class LocalWorld {
             // A different port permits the private listener and existing guests to stay connected.
             if (port == privatePort) return false;
             server.getConnection().startTcpServerListener(null, port);
-            server.getPlayerList().setAllowCommandsForAllPlayers(commands);
-            ((tsapper.splitscreen_ultimate.mixin.IntegratedServerAccessor)server).su$gameType(mode);
-            if (mode != null) for (ServerPlayer player : server.getPlayerList().getPlayers()) player.setGameMode(mode);
-            for (ServerPlayer player : server.getPlayerList().getPlayers()) server.getCommands().sendCommands(player);
+            SessionGame.configureLan(server, mode, commands);
             publicPinger = new LanServerPinger(server.getMotd(), Integer.toString(port));
             publicPinger.start();
             publicLan = true;

@@ -1,16 +1,7 @@
 package tsapper.splitscreen_ultimate.client.session;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.OptionsList;
-import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.gui.screens.options.VideoSettingsScreen;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.Difficulty;
-import net.minecraft.world.level.*;
-import net.minecraft.world.level.levelgen.WorldOptions;
-import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import tsapper.simple_controller_support.api.*;
 import tsapper.simple_controller_support.client.controller.ControllerButton;
 import tsapper.splitscreen_ultimate.SplitscreenUltimateMod;
@@ -61,7 +52,7 @@ final class PrototypeSmoke {
         } else if (phase == Phase.PLAY && worlds == 1 && inWorld < players && tick % 40 == 0) {
             session.retry();
         } else if (phase == Phase.PLAY && inWorld == 4 && stable == 1) {
-            toggleVideoFullscreen(mc);
+            SessionGame.toggleVideoFullscreen(mc);
         } else if (phase == Phase.PLAY && inWorld == 4 && stable == 40) {
             mc.getWindow().toggleFullScreen();
         } else if (phase == Phase.PLAY && inWorld == 4 && observedInput == 3 && stable > 90) {
@@ -77,7 +68,7 @@ final class PrototypeSmoke {
             new net.minecraft.client.gui.screens.ShareToLanScreen(mc.screen);
             phase = Phase.WAIT_FOR_WORLD_EXIT; tick = stable = 0;
             mc.level.disconnect();
-            mc.disconnect(new TitleScreen());
+            SessionGame.disconnect(mc, new TitleScreen());
         } else if (phase == Phase.WAIT_FOR_GUEST_EXIT && !session.hasGuest(2) && inWorld == 3) {
             phase = Phase.REJOIN_GUEST;
             tick = 0;
@@ -97,26 +88,10 @@ final class PrototypeSmoke {
         if (tick % 200 == 0) SplitscreenUltimateMod.LOGGER.info("SPLITSCREEN_SMOKE progress: phase {} ready {} world {} observed {} stable {}", phase, ready, inWorld, observedInput, stable);
     }
 
-    private void toggleVideoFullscreen(Minecraft mc) {
-        var video = new VideoSettingsScreen(null, mc, mc.options);
-        mc.setScreen(video);
-        var label = Component.translatable("splitscreen_ultimate.fullscreen");
-        ContainerEventHandler list = video.children().stream().filter(OptionsList.class::isInstance)
-                .map(ContainerEventHandler.class::cast).findFirst().orElseThrow();
-        var button = list.children().stream().map(ContainerEventHandler.class::cast).flatMap(row -> row.children().stream())
-                .filter(widget -> widget instanceof Button b && label.equals(b.getMessage()))
-                .map(Button.class::cast).findFirst().orElseThrow();
-        button.onPress();
-        mc.setScreen(null);
-    }
     private void createWorld() {
         worlds++;
         var mc = Minecraft.getInstance();
         String name = "splitscreen-smoke-" + UUID.randomUUID();
-        mc.createWorldOpenFlows().createFreshLevel(name,
-                new LevelSettings(name, GameType.CREATIVE, false, Difficulty.PEACEFUL, true, new GameRules(), WorldDataConfiguration.DEFAULT),
-                new WorldOptions(12345L, false, false), registries -> registries
-                        .registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET)
-                        .getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions(), new TitleScreen());
+        SessionGame.createSmokeWorld(mc, name);
     }
 }

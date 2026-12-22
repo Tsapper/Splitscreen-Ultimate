@@ -17,29 +17,29 @@ internal sealed class RequiredModArtifacts(string? workspace, PackHttp http, str
 
     public static bool IsFirstParty(string id) => id is Controller or Splitscreen;
 
-    public string FirstPartyJar(string id, ModLoader loader) => bundledDirectory == null
-        ? WorkspaceJar(id, loader)
-        : Path.Combine(bundledDirectory, loader == ModLoader.Fabric ? "fabric" : "neoforge", id + ".jar");
+    private static string Platform(MinecraftTarget target) => target.Loader == ModLoader.Fabric ? "fabric" : "neoforge";
+    public string FirstPartyJar(string id, MinecraftTarget target) => bundledDirectory == null
+        ? WorkspaceJar(id, target)
+        : Path.Combine(bundledDirectory, target.GameVersion, Platform(target), id + ".jar");
 
-    public string WorkspaceJar(string id, ModLoader loader)
-    {
-        string version = id switch {
-            Controller => "1.1.0",
-            Splitscreen => "1.0.0",
-            _ => throw new ArgumentException($"No workspace build for {id}.", nameof(id))
-        };
-        string platform = loader == ModLoader.Fabric ? "fabric" : "neoforge";
-        return Path.Combine(workspace!, id, platform, "build", "libs", $"{id}-{platform}-{version}.jar");
-    }
+    public string WorkspaceJar(string id, MinecraftTarget target) => IsFirstParty(id)
+        ? Path.Combine(workspace!, id, "build", "targets", target.GameVersion, Platform(target), "runtime", id + ".jar")
+        : throw new ArgumentException($"No workspace build for {id}.", nameof(id));
 
-    public async Task<string> Stage(string id, ModLoader loader, string staging, CancellationToken cancellation)
+    public async Task<string> Stage(string id, MinecraftTarget target, string staging, CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
-        if (IsFirstParty(id)) {
-            string source = FirstPartyJar(id, loader);
+        var profile = target.Profile;
+        bool bundledApi = target.Loader == ModLoader.Fabric && id == profile.FabricApiId && profile.FabricApiRelease == null;
+        if (IsFirstParty(id) || bundledApi) {
+            string source = bundledApi
+                ? bundledDirectory != null
+                    ? Path.Combine(bundledDirectory, target.GameVersion, Platform(target), "fabric.jar")
+                    : Path.Combine(workspace!, Controller, "build", "targets", target.GameVersion, Platform(target), "dependencies", "fabric.jar")
+                : FirstPartyJar(id, target);
             if (!File.Exists(source))
-                throw new FileNotFoundException(IsBundled ? $"The installed release is missing {id} for {loader}. Reinstall Splitscreen Ultimate."
-                    : $"Build the {loader} mod in {id} with gradlew.bat build. Missing {Path.GetFileName(source)}.");
+                throw new FileNotFoundException(IsBundled ? $"The installed release is missing {id} for {target.Display}. Reinstall Splitscreen Ultimate."
+                    : $"Build the {target.Display} mods with gradlew.bat '-PtargetMinecraft={target.GameVersion}' build. Missing {Path.GetFileName(source)}.");
             string destination = Path.Combine(staging, Path.GetFileName(source));
             using var input = File.OpenRead(source);
             using var output = new FileStream(destination, FileMode.CreateNew);
@@ -47,12 +47,13 @@ internal sealed class RequiredModArtifacts(string? workspace, PackHttp http, str
             return destination;
         }
 
-        string release = (id, loader) switch {
-            (Architectury, ModLoader.Fabric) => "Pzc2FP5K",    // Architectury API 13.0.11, Fabric
-            (Architectury, ModLoader.NeoForge) => "1IiqEQGl",  // Architectury API 13.0.11, NeoForge
-            (FabricApi, ModLoader.Fabric) => "Mys3P7lK",       // Fabric API 0.116.17+1.21.1
-            _ => throw new InvalidOperationException($"No pinned {loader} release for {id}.")
+        string? release = (id, target.Loader) switch {
+            (Architectury, ModLoader.Fabric) => profile.ArchitecturyFabricRelease,
+            (Architectury, ModLoader.NeoForge) => profile.ArchitecturyNeoForgeRelease,
+            (FabricApi, ModLoader.Fabric) => profile.FabricApiRelease,
+            _ => null
         };
+        if (release == null) throw new InvalidOperationException($"No pinned {target.Display} release for {id}.");
         using var version = await http.GetJson($"{PackHttp.ModrinthApi}/version/{release}", cancellation);
         var files = version!.RootElement.GetProperty("files").EnumerateArray().ToArray();
         if (files.Length == 0) throw new IOException($"The pinned Modrinth release for {id} has no files.");
@@ -60,7 +61,7 @@ internal sealed class RequiredModArtifacts(string? workspace, PackHttp http, str
         var download = PackHttp.ModrinthFile(primary.ValueKind == System.Text.Json.JsonValueKind.Undefined ? files[0] : primary);
         string path = Path.Combine(staging, Path.GetFileName(download.Path));
         if (!await http.Download(download, path, cancellation))
-            throw new IOException($"Could not download and verify {id} for {loader}.");
+            throw new IOException($"Could not download and verify {id} for {target.Display}.");
         return path;
     }
 }

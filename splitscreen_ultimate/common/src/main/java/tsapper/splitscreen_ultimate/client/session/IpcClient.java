@@ -16,7 +16,7 @@ public final class IpcClient implements AutoCloseable {
     private final Consumer<String> failure;
     public IpcClient(LaunchConfig config, long hwnd, Consumer<JsonObject> receiver, Consumer<String> failure) {
         this.failure = failure;
-        Thread.ofPlatform().daemon().name("splitscreen-ipc").start(() -> {
+        startDaemon("splitscreen-ipc", () -> {
             try {
                 Socket connection = new Socket(); socket = connection;
                 // NeoForge can prefer IPv6 for localhost; the launcher's IPC listener binds IPv4 explicitly.
@@ -28,7 +28,7 @@ public final class IpcClient implements AutoCloseable {
                 hello.addProperty("instance", config.instance()); hello.addProperty("token", config.token());
                 hello.addProperty("slot", config.slot()); hello.addProperty("hwnd", Long.toUnsignedString(hwnd));
                 writer.write(hello.toString()); writer.newLine(); writer.flush();
-                Thread.ofPlatform().daemon().name("splitscreen-ipc-writer").start(() -> {
+                startDaemon("splitscreen-ipc-writer", () -> {
                     try {
                         while (!closed) { String line = outgoing.poll(1, TimeUnit.SECONDS); if (line != null) {
                             writer.write(line); writer.newLine(); writer.flush();
@@ -39,10 +39,15 @@ public final class IpcClient implements AutoCloseable {
                 while (!closed) {
                     String line = readLine(reader);
                     if (line == null) throw new EOFException("Launcher disconnected");
-                    receiver.accept(JsonParser.parseString(line).getAsJsonObject());
+                    receiver.accept(GSON.fromJson(line, JsonObject.class));
                 }
             } catch (Exception e) { fail(e); }
         });
+    }
+    private static void startDaemon(String name, Runnable work) {
+        Thread thread = new Thread(work, name);
+        thread.setDaemon(true);
+        thread.start();
     }
     private static String readLine(Reader reader) throws IOException {
         var line = new StringBuilder(); int c;

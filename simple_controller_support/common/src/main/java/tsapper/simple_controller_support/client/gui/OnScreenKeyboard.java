@@ -1,9 +1,11 @@
 package tsapper.simple_controller_support.client.gui;
 
+import tsapper.simple_controller_support.client.compat.ClientCompatibility;
+
 import com.mojang.blaze3d.platform.Window;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import tsapper.simple_controller_support.client.compat.GuiDraw;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -282,7 +284,7 @@ public final class OnScreenKeyboard {
         };
     }
 
-    public void render(GuiGraphics graphics) {
+    public void render(GuiDraw graphics) {
         Minecraft minecraft = Minecraft.getInstance();
         Font font = minecraft.font;
         Window window = minecraft.getWindow();
@@ -295,7 +297,7 @@ public final class OnScreenKeyboard {
         int panelWidth = keysWidth + 2 * PADDING;
         int panelHeight = rows.size() * (KEY_HEIGHT + GAP) - GAP + 2 * PADDING + HINT_HEIGHT;
         int panelLeft = (screenWidth - panelWidth) / 2;
-        boolean atTop = target != null && target.getY() + target.getHeight() / 2 > screenHeight / 2;
+        boolean atTop = target != null && ClientCompatibility.widgetY(target) + target.getHeight() / 2 > screenHeight / 2;
         int panelTop = atTop ? 4 : screenHeight - panelHeight - 4;
 
         graphics.pose().pushPose();
@@ -320,7 +322,7 @@ public final class OnScreenKeyboard {
             }
         }
 
-        Component hint = Component.translatable("simple_controller_support.keyboard.hint");
+        Component hint = ClientCompatibility.translatable("simple_controller_support.keyboard.hint");
         graphics.drawCenteredString(font, hint, screenWidth / 2, panelTop + panelHeight - PADDING - 8, HINT_COLOR);
         graphics.pose().popPose();
     }
@@ -337,7 +339,7 @@ public final class OnScreenKeyboard {
 
     private Component label(Key key) {
         if (key.special() == null) {
-            return Component.literal(shift == Shift.OFF ? key.text() : key.shifted());
+            return ClientCompatibility.literal(shift == Shift.OFF ? key.text() : key.shifted());
         }
         return switch (key.special()) {
             case SHIFT -> text(shift == Shift.CAPS ? "caps" : "shift");
@@ -350,6 +352,6 @@ public final class OnScreenKeyboard {
     }
 
     private static Component text(String key) {
-        return Component.translatable("simple_controller_support.keyboard." + key);
+        return ClientCompatibility.translatable("simple_controller_support.keyboard." + key);
     }
 }

@@ -32,7 +32,7 @@ internal sealed class ModpackImporter(ConfigurationStore store, string minecraft
             throw new IOException("The archive changed after preview. Open it again to review the new pack.");
         var target = preview.Target;
         if (target.NeedsFabricUpdate && acceptFabricUpdate)
-            target = target with { LoaderVersion = MinecraftConfiguration.FabricLoaderVersion };
+            target = target with { LoaderVersion = target.Profile.FabricLoader };
         target.Validate();
         if (manifest.References.Length != 0 && string.IsNullOrWhiteSpace(curseForgeKey))
             throw new IOException($"This ZIP references CurseForge files. Configure an approved {CurseForgeKeyVariable} and restart the launcher.");

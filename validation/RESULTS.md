@@ -1,5 +1,30 @@
 # Prototype validation — November 19, 2026
 
+## Multi-version target validation
+
+- The full `Build-Mods.ps1` command passed for all cataloged targets. All six
+  runtime JARs were checked for matching Minecraft/loader metadata and Java
+  bytecode levels; the 1.16.1 JARs use Java 17 and the 1.21.1 JARs use Java 21.
+- The auto-closing 1.21.1 Fabric and NeoForge development client checks both
+  reached the title screen and reported the session mixin validation pass.
+- Minecraft 1.16.1 Fabric builds and shared JUnit tests passed for both mods. The
+  auto-closing client check reached the title screen and loaded the session mixin
+  targets. The launcher then launched both clients with Java 17 and a complete
+  Fabric API 0.18.0 distribution.
+- The actual two-player launcher smoke test passed for 1.16.1. The host bound a
+  private IPv4 loopback-only server, the guest acknowledged input gates, timed out
+  as deliberately requested by the fixture, retried successfully, and applied
+  routed controller input. The fixture created isolated test data in `minecraft/smoke`.
+- The launcher build and regression suite passed with cataloged target selection,
+  version-qualified JAR resolution, Java compatibility checks, and repair of an
+  incomplete legacy Fabric API aggregate.
+- The native Windows suite passed its instance creation, selection and import
+  section on the first run. The complete suite remains unverified because of
+  intermittent main-window focus and profile-modal controller-navigation assertions
+  on reruns. Real gamepad hardware, all legacy
+  screen paths, optional LAN and the legacy four-player fixture remain to be
+  manually exercised.
+
 ## Modpack imports — November 21, 2026
 
 - Launcher regression fixtures passed Modrinth client filtering, override precedence, exact

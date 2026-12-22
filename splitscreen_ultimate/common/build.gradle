@@ -6,7 +6,7 @@ dependencies {
     // Compile against NeoForge 1.21.1's annotation format. New Fabric Mixin emits an array for
     // Redirect.at; NeoForge's bundled MixinExtras 0.5.3 expects the older single annotation.
     compileOnly 'net.fabricmc:sponge-mixin:0.15.2+mixin.0.8.7'
-    modImplementation("tsapper.simple_controller_support:simple_controller_support-common:$rootProject.controller_support_version") { transitive = false }
+    modImplementation controllerArtifact('common')
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
     // We depend on Fabric Loader here to use the Fabric @Environment annotations,

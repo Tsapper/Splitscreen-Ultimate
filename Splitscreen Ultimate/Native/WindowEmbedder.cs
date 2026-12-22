@@ -21,6 +21,10 @@ public static class WindowEmbedder
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint process);
     [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
     [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern IntPtr GetFocus();
+    [DllImport("user32.dll")] private static extern IntPtr SetFocus(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hwnd, int command);
     [DllImport("user32.dll")] private static extern bool EnableWindow(IntPtr hwnd, bool enabled);
     [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SetParent(IntPtr child, IntPtr parent);
@@ -36,6 +40,14 @@ public static class WindowEmbedder
 
     public static bool BelongsToProcess(IntPtr hwnd, int? process) =>
         hwnd != IntPtr.Zero && GetWindowThreadProcessId(hwnd, out uint actual) != 0 && process == actual;
+
+    // The launcher is the active top-level window; keyboard focus belongs to the main game child.
+    public static void RestoreKeyboardFocus(IntPtr child, IntPtr root)
+    {
+        if (child != IntPtr.Zero && root != IntPtr.Zero && GetForegroundWindow() == root &&
+            GetAncestor(child, 2) == root && IsWindowVisible(child) && IsWindowEnabled(child) &&
+            GetFocus() != child) SetFocus(child);
+    }
 
     public static void Hide(IntPtr hwnd)
     {
