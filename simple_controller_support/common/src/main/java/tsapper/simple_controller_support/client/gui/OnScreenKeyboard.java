@@ -300,8 +300,7 @@ public final class OnScreenKeyboard {
         boolean atTop = target != null && ClientCompatibility.widgetY(target) + target.getHeight() / 2 > screenHeight / 2;
         int panelTop = atTop ? 4 : screenHeight - panelHeight - 4;
 
-        graphics.pose().pushPose();
-        graphics.pose().translate(0, 0, RENDER_Z);
+        graphics.pushLayer(RENDER_Z);
         graphics.fill(panelLeft, panelTop, panelLeft + panelWidth, panelTop + panelHeight, PANEL_COLOR);
 
         int left = panelLeft + PADDING;
@@ -324,7 +323,7 @@ public final class OnScreenKeyboard {
 
         Component hint = ClientCompatibility.translatable("simple_controller_support.keyboard.hint");
         graphics.drawCenteredString(font, hint, screenWidth / 2, panelTop + panelHeight - PADDING - 8, HINT_COLOR);
-        graphics.pose().popPose();
+        graphics.popLayer();
     }
 
     private int keyColor(Key key, boolean isSelected) {

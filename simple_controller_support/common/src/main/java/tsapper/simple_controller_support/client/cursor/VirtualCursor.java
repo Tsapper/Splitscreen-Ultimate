@@ -88,8 +88,7 @@ public final class VirtualCursor {
     public void render(GuiDraw graphics) {
         int left = (int) x;
         int top = (int) y;
-        graphics.pose().pushPose();
-        graphics.pose().translate(0, 0, RENDER_Z);
+        graphics.pushLayer(RENDER_Z);
         for (int row = 0; row < SHAPE.length; row++) {
             String line = SHAPE[row];
             for (int col = 0; col < line.length(); col++) {
@@ -101,6 +100,6 @@ public final class VirtualCursor {
                 graphics.fill(left + col, top + row, left + col + 1, top + row + 1, color);
             }
         }
-        graphics.pose().popPose();
+        graphics.popLayer();
     }
 }

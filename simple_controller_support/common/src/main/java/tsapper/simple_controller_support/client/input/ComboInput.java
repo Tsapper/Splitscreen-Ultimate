@@ -78,8 +78,7 @@ public final class ComboInput {
         int top = graphics.guiHeight() / 2 - height / 2;
         int right = left + width + PADDING * 2;
         int bottom = top + height + PADDING * 2;
-        graphics.pose().pushPose();
-        graphics.pose().translate(0, 0, 200);
+        graphics.pushLayer(200);
         graphics.fill(left, top, right, bottom, 0x90000000);
 
         int textX = left + PADDING;
@@ -94,7 +93,7 @@ public final class ComboInput {
         // Time left for the second press
         int barWidth = (int) ((right - left) * Math.max(0f, remainingFraction()));
         graphics.fill(left, bottom - 2, left + barWidth, bottom, 0xFFFFFF55);
-        graphics.pose().popPose();
+        graphics.popLayer();
     }
 
     private Component row(Font font, ControllerButton second) {

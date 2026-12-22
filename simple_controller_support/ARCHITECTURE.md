@@ -86,7 +86,7 @@ The generic physical-input gate defaults enabled. When disabled, keyboard/charac
   - D-pad or left stick moves the highlight, with repeat.
   - A types; X is backspace, with repeat; Y is space.
   - LB and RB move the text cursor; LT cycles shift; START is Enter.
-- **Rendering:** it draws in place of the virtual cursor, at z=1500. It sits at the top of the screen if the target field is in the bottom half (chat), and at the bottom otherwise.
+- **Rendering:** it draws in place of the virtual cursor, at z=1500 on modern targets. `GuiDraw` limits the cursor and keyboard to z=900 on 1.16.1 to keep them within its GUI projection. The keyboard sits at the top of the screen if the target field is in the bottom half (chat), and at the bottom otherwise.
 
 ### Cursor snapping
 

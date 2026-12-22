@@ -3,7 +3,7 @@
         xmlns:local="clr-namespace:Splitscreen_Ultimate.Native"
         x:Class="Splitscreen_Ultimate.UI.Shell.MainWindow"
         Title="Splitscreen Launcher"
-        Width="1280" Height="720">
+        Width="1280" Height="720" WindowState="FullScreen">
     <Grid>
         <Canvas x:Name="Surface" ClipToBounds="True">
             <local:MinecraftHost x:Name="Host1" Width="960" Height="540" Canvas.Left="-10000"/>

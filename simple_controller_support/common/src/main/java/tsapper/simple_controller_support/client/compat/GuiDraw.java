@@ -1,6 +1,5 @@
 package tsapper.simple_controller_support.client.compat;
 
-import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -9,7 +8,11 @@ import net.minecraft.network.chat.Component;
 public final class GuiDraw {
     private final GuiGraphics graphics;
     public GuiDraw(GuiGraphics graphics) { this.graphics = graphics; }
-    public PoseStack pose() { return graphics.pose(); }
+    public void pushLayer(float z) {
+        graphics.pose().pushPose();
+        graphics.pose().translate(0, 0, z);
+    }
+    public void popLayer() { graphics.pose().popPose(); }
     public int guiHeight() { return graphics.guiHeight(); }
     public void fill(int x, int y, int right, int bottom, int color) { graphics.fill(x, y, right, bottom, color); }
     public void drawString(Font font, Component text, int x, int y, int color) { graphics.drawString(font, text, x, y, color); }

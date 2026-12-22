@@ -80,7 +80,7 @@ initial options are staged once before main startup. Launcher console logs are s
 
 ## Playing
 
-- Start the launcher: a centered profile picker appears before any Minecraft process or download.
+- Start the launcher: it opens fullscreen with a centered profile picker before any Minecraft process or download.
   Select a saved profile or create one, then choose **Continue** to open the instance library.
   Select the default or an added instance, optionally configure its name/memory, then choose
   **Launch** to start player one. **Back to profiles** releases the startup profile reservation.
