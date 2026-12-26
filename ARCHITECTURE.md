@@ -37,6 +37,7 @@ The intended integration is:
 
 ## Prototype integration contract
 
+- Player one controls music for the session. Guest clients mute Minecraft's Music category locally and use the shared volume settings for other sounds.
 - The launcher starts exactly one main instance. JVM properties under `splitscreen.` identify session, instance, slot, main/guest role, IPC port/token, and initial controller routing ID. The main role is explicit, never inferred from launch order. See `PROTOTYPE.md` for exact properties and protocol.
 - The main mod instance owns player/controller reservations. The first controller A claims player one; other A presses launch/reclaim guests, up to four. Guests receive controller samples through main -> launcher -> guest routing; session routing IDs are passed at launch, while hardware UUIDs/GLFW slots remain process-local.
 - Simple Controller Support 1.2.0 supplies generic external gamepads and physical-input gating, with unchanged standalone defaults. It owns no session/IPC code. The splitscreen mod consumes its common/platform artifacts using group-filtered `mavenLocal()` and required loader metadata.

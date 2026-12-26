@@ -24,6 +24,7 @@ This is a four-local-player prototype. In launcher sessions the main instance ow
 
 ## Startup and session contracts
 
+- On both Minecraft targets, `OptionsMixin` returns zero from `Options.getSoundSourceVolume` for `SoundSource.MUSIC` when `LaunchConfig.guest()` is true. This applies from startup through shared settings reloads. The saved music volume still controls playback for player one.
 - Keep the Fabric `splitscreen:ipc_protocol` custom field and NeoForge `modproperties.splitscreen_ultimate.ipc_protocol` value aligned with the implemented IPC version. The launcher reads these fields before launching imported packs, including when older JARs share the current mod version.
 - Use IPv4 loopback for the launcher IPC connection, automatic private-world bind, and guest joins. NeoForge can prefer IPv6 for the JVM's default loopback address. The optional public LAN listener uses its own binding.
 

@@ -83,6 +83,9 @@ changes after Minecraft saves them, for example when closing Video Settings. Eac
 its own controls and uses the launcher for fullscreen. Third-party mod configuration files have
 their own persistence rules.
 
+Only player one hears Minecraft's background music. Guests keep the Music category muted even
+when player one changes its volume. Sound effects and jukeboxes use their usual volume settings.
+
 ## Importing a modpack
 
 - After choosing your profile, select **Import modpack** and open a Modrinth `.mrpack` or a

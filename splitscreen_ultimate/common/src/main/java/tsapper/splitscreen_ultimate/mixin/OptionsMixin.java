@@ -3,12 +3,14 @@ package tsapper.splitscreen_ultimate.mixin;
 import com.google.common.io.Files;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
+import net.minecraft.sounds.SoundSource;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import tsapper.splitscreen_ultimate.SplitscreenUltimateMod;
 import tsapper.splitscreen_ultimate.client.session.LaunchConfig;
 import tsapper.splitscreen_ultimate.client.session.OptionEffects;
@@ -27,6 +29,11 @@ import java.nio.file.Path;
 public abstract class OptionsMixin implements ProfileOptionsAccess {
     @Unique private ProfileOptions su$profile;
     @Unique private Path su$pending;
+
+    @Inject(method = "getSoundSourceVolume", at = @At("HEAD"), cancellable = true)
+    private void su$muteGuestMusic(SoundSource source, CallbackInfoReturnable<Float> cir) {
+        if (source == SoundSource.MUSIC && LaunchConfig.guest()) cir.setReturnValue(0.0F);
+    }
 
     // NeoForge delegates load() to load(boolean), which owns the file read.
     @Redirect(method = "load*", at = @At(value = "INVOKE",
