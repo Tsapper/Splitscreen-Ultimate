@@ -70,7 +70,7 @@ Check(join.Report(join.Attempt, GuestPhase.Loading) && join.Report(join.Attempt,
 
 var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-using (var server = new IpcServer((peer, message) => {
+using (var server = new IpcServer(new SessionInputGate(), (peer, message) => {
     received.TrySetResult(message["type"]!.GetValue<string>());
     peer.Send(new JsonObject { ["type"] = "reply" });
     return Task.CompletedTask;
@@ -87,6 +87,96 @@ using (var server = new IpcServer((peer, message) => {
 }
 Console.WriteLine("Passed: four layouts, authentication, guest join transitions, world generations, IPC framing/replies/disconnect cleanup.");
 
+await TestGuestRouting();
+
+static async Task TestGuestRouting()
+{
+    var gate = new SessionInputGate();
+    var players = new PlayerInstance[4];
+    var uiBusy = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var releaseUi = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    using var server = new IpcServer(gate, (peer, message) => {
+        if (message["type"]?.GetValue<string>() == "probe") {
+            uiBusy.TrySetResult();
+            return releaseUi.Task;
+        }
+        int slot = message["slot"]!.GetValue<int>();
+        var player = new PlayerInstance { Slot = slot, Route = $"route-{slot}", Peer = peer };
+        players[slot - 1] = player;
+        peer.Player = player;
+        gate.Acknowledge(player, 0, false);
+        if (slot > 1) {
+            player.Join.ClientReady = true;
+            player.Join.Begin();
+            player.Join.Report(1, GuestPhase.Loading);
+            player.Join.Report(1, GuestPhase.InWorld);
+            gate.SetGuestActive(player, true, 7);
+        } else {
+            peer.Send(SessionRules.Message("registered"));
+        }
+        return Task.CompletedTask;
+    }, _ => { });
+
+    var clients = Enumerable.Range(0, 4).Select(_ => new TcpClient()).ToArray();
+    var timeout = TimeSpan.FromSeconds(5);
+    try {
+        var streams = new StreamWriter[4];
+        var readers = new StreamReader[4];
+        async Task<JsonObject> Read(int index) =>
+            JsonNode.Parse((await readers[index].ReadLineAsync().WaitAsync(timeout))!)!.AsObject();
+        JsonObject Sample(int slot, long epoch = 0, long generation = 7, string? route = null) => new() {
+            ["type"] = "input", ["slot"] = slot, ["route"] = route ?? $"route-{slot}",
+            ["epoch"] = epoch, ["generation"] = generation, ["sequence"] = slot
+        };
+
+        for (int i = 0; i < clients.Length; i++) {
+            await clients[i].ConnectAsync("127.0.0.1", server.Port);
+            var stream = clients[i].GetStream();
+            streams[i] = new StreamWriter(stream) { AutoFlush = true };
+            readers[i] = new StreamReader(stream);
+            await streams[i].WriteLineAsync(new JsonObject { ["slot"] = i + 1 }.ToJsonString());
+            Check((await Read(i))["type"]!.GetValue<string>() == (i == 0 ? "registered" : "activate"),
+                "Register main and activate each guest before routing");
+        }
+
+        // Hold the control callback open on another peer while the main sends all three samples.
+        await streams[1].WriteLineAsync(Sample(3).ToJsonString());
+        await streams[1].WriteLineAsync(SessionRules.Message("probe").ToJsonString());
+        await uiBusy.Task.WaitAsync(timeout);
+        foreach (var stale in new[] { Sample(2, epoch: 1), Sample(2, generation: 6), Sample(2, route: "route-3") })
+            await streams[0].WriteLineAsync(stale.ToJsonString());
+        for (int slot = 2; slot <= 4; slot++)
+            await streams[0].WriteLineAsync(Sample(slot).ToJsonString());
+        for (int slot = 2; slot <= 4; slot++) {
+            var input = await Read(slot - 1);
+            Check(input["slot"]!.GetValue<int>() == slot && input["attempt"]!.GetValue<long>() == 1 &&
+                input["generation"]!.GetValue<long>() == 7 && input["epoch"]!.GetValue<long>() == 0 &&
+                input["route"]!.GetValue<string>() == $"route-{slot}", "Only current main input reaches each guest during a UI stall");
+        }
+        releaseUi.TrySetResult();
+        gate.Set(true);
+        var suspended = Sample(2, epoch: 1);
+        gate.Forward(players[0].Peer!, suspended);
+        Check(!suspended.ContainsKey("attempt"), "Suspension immediately blocks routing");
+        gate.SetGuestActive(players[1], false, 7);
+        Check(!(await Read(1))["enabled"]!.GetValue<bool>(), "Deactivate the guest on suspension");
+        gate.Set(false);
+        gate.Acknowledge(players[0], 2, false);
+        gate.SetGuestActive(players[1], true, 7);
+        Check(!gate.IsGuestActive(players[1]), "Wait for guest resume acknowledgment");
+        gate.Acknowledge(players[1], 2, false);
+        gate.SetGuestActive(players[1], true, 7);
+        Check((await Read(1))["enabled"]!.GetValue<bool>(), "Reactivate after both acknowledgments");
+        gate.Forward(players[0].Peer!, Sample(2));
+        gate.Forward(players[0].Peer!, Sample(2, epoch: 2));
+        Check((await Read(1))["epoch"]!.GetValue<long>() == 2, "Reject old samples after resume");
+    } finally {
+        releaseUi.TrySetResult();
+        foreach (var client in clients) client.Dispose();
+    }
+    Console.WriteLine("Passed: three guests receive controller input while the UI is busy.");
+}
+
 var gate = new SessionInputGate();
 var mainGateClient = new PlayerInstance { Slot = 1 };
 Check(!gate.Allows(mainGateClient), "New registrations wait for current gate");
@@ -101,7 +191,6 @@ gate.Acknowledge(registeringGuest, 1, true);
 gate.Set(false);
 Check(!gate.Allows(mainGateClient) && !gate.Allows(registeringGuest), "World readiness/layout cannot bypass unacknowledged resume");
 gate.Acknowledge(mainGateClient, 2, false); gate.Acknowledge(registeringGuest, 2, false);
-Check(gate.AllowsSample(mainGateClient, 2) && !gate.AllowsSample(mainGateClient, 0), "Reject queued samples across a menu");
 var pendingProfile = new PlayerInstance { Slot = 2, Request = "new-request", Profile = new PlayerProfile(Guid.NewGuid(), "GuestOne"), ProfileAccepted = new() };
 var acknowledgment = new JsonObject { ["slot"] = 2, ["request"] = "new-request", ["profileId"] = pendingProfile.Profile.Id.ToString() };
 Check(SessionRules.MatchesProfileAcknowledgment(pendingProfile, acknowledgment), "Accept selected profile acknowledgment");

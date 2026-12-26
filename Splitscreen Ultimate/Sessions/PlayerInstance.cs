@@ -22,7 +22,6 @@ public sealed class PlayerInstance
     public IpcPeer? Peer { get; set; }
     public IntPtr Hwnd { get; set; }
     public string? WindowError { get; set; }
-    public bool InputActive { get; set; }
     public bool HostWorldReady { get; set; }
     public bool WorldReady => Slot == 1 ? HostWorldReady : Join.Phase == GuestPhase.InWorld;
     public GuestJoin Join { get; } = new();

@@ -104,7 +104,7 @@ public partial class MainWindow : Window
                     await updateMenu.Run();
                 }
                 if (stopping) return;
-                server = new IpcServer((peer, message) => Dispatcher.UIThread.InvokeAsync(() => Receive(peer, message)).GetTask(),
+                server = new IpcServer(inputGate, (peer, message) => Dispatcher.UIThread.InvokeAsync(() => Receive(peer, message)).GetTask(),
                     peer => Dispatcher.UIThread.Post(() => PeerClosed(peer)));
                 watchdog.Tick += (_, _) => CheckInstances(); watchdog.Start();
                 profiles = new ProfileStore(Path.Combine(launcher.DataDirectory, Smoke ? "minecraft/smoke/profiles.json" : "profiles.json"));

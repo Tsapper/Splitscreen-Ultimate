@@ -124,14 +124,6 @@ public partial class MainWindow
                         owner.Peer?.Send(message); BroadcastStatus();
                     }
                     break;
-                case "input" when sender.Slot == 1:
-                    if (inputGate.AllowsSample(sender, message["epoch"]!.GetValue<long>()) &&
-                        CurrentWorld(message) && instances.TryGetValue(message["slot"]!.GetValue<int>(), out var target) && target.Slot > 1 &&
-                        target.InputActive && message["route"]!.GetValue<string>() == target.Route) {
-                        message["attempt"] = target.Join.Attempt;
-                        target.Peer?.Send(message);
-                    }
-                    break;
                 case "retry" when sender.Slot == 1:
                     Retry(); break;
                 case "toggleFullscreen":
@@ -141,7 +133,7 @@ public partial class MainWindow
                         leaving.Slot > 1 && leaving.WorldReady) leaving.Peer?.Send(SessionRules.Message("smokeDisconnect"));
                     break;
                 case "inputObserved" when Smoke && sender.Slot > 1:
-                    if (CurrentWorld(message) && sender.InputActive &&
+                    if (CurrentWorld(message) && inputGate.IsGuestActive(sender) &&
                         message["attempt"]!.GetValue<long>() == sender.Join.Attempt && instances.TryGetValue(1, out var observer)) {
                         message["slot"] = sender.Slot; observer.Peer?.Send(message);
                         Record($"Player {sender.Slot} applied controller input in generation {generation}");

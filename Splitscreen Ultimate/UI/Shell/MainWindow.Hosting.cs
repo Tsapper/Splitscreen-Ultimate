@@ -12,22 +12,15 @@ public partial class MainWindow
 {
     private void Hide(PlayerInstance instance)
     {
-        SetInputActive(instance, false);
+        inputGate.SetGuestActive(instance, false, generation);
         if (WindowEmbedder.BelongsToProcess(instance.Hwnd, instance.Process?.Id)) WindowEmbedder.Hide(instance.Hwnd);
-    }
-    private void SetInputActive(PlayerInstance instance, bool active)
-    {
-        active = active && !inputSuspended && instance.GateAcknowledged == inputEpoch;
-        if (instance.Slot == 1 || instance.InputActive == active) return;
-        instance.InputActive = active;
-        var message = AttemptMessage("activate", instance); message["enabled"] = active; instance.Peer?.Send(message);
     }
 
     private void DetachWindow(int slot, IntPtr parent)
     {
         if (stopping || !instances.TryGetValue(slot, out var instance) ||
             !WindowEmbedder.BelongsToProcess(instance.Hwnd, instance.Process?.Id)) return;
-        SetInputActive(instance, false);
+        inputGate.SetGuestActive(instance, false, generation);
         try { WindowEmbedder.Detach(instance.Hwnd, parent); }
         catch (System.ComponentModel.Win32Exception e) {
             Record($"Player {slot} window detachment error: {e.Message}");
@@ -86,7 +79,7 @@ public partial class MainWindow
             try {
                 WindowEmbedder.Apply(instance.Hwnd, host.ContainerHwnd, show,
                     instance.Slot == 1 && show && !inputSuspended && instance.GateAcknowledged == inputEpoch);
-                SetInputActive(instance, show && instance.WorldReady);
+                inputGate.SetGuestActive(instance, show, generation);
                 if (instance.WindowError != null) {
                     instance.WindowError = null;
                     statusChanged = true;

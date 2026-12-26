@@ -72,7 +72,11 @@ public partial class MainWindow
     {
         if (stopping || instance.Process is { HasExited: false } ||
             !instances.TryGetValue(instance.Slot, out var live) || live != instance) return;
-        instance.Peer?.Dispose(); Hide(instance); instances.Remove(instance.Slot);
+        if (instance.Peer is { } peer) {
+            inputGate.RemoveMain(peer);
+            peer.Dispose();
+        }
+        Hide(instance); instances.Remove(instance.Slot);
         profilesInUse.Release(instance.Id);
         instance.ProfileAccepted?.TrySetCanceled();
         if (instance.Slot > 1 && instance.Process != null) notifications.Show($"Player {instance.Slot} left the session.");
@@ -117,6 +121,7 @@ public partial class MainWindow
     {
         if (stopping) return;
         stopping = true; watchdog.Stop(); lifetime.Cancel();
+        inputGate.Set(true);
         menus.Dispose(); menuInput?.Dispose(); menuInput = null;
         if (modpackImport?.ActiveImport is { } import) await import;
         var owned = instances.Values.ToArray();

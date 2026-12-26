@@ -185,8 +185,10 @@ client. The main client confirms it only while still hosting that generation. Th
 sends `shutdown` on confirmation for the current attempt. This handles guest disconnects
 that arrive before the host's world exit event.
 `input` from the main mod includes slot, route, sequence, generation, epoch, and a `sample` containing
-enum-named axes and held buttons. The launcher forwards it only to the active guest and adds
-the current attempt. `toggleFullscreen` changes the launcher window state.
+enum-named axes and held buttons. The launcher forwards it on the IPC reader thread only to
+the active guest and adds the current attempt. The main peer must have acknowledged the current
+unblocked epoch. The slot, route and generation must match the guest activated by the launcher UI.
+`toggleFullscreen` changes the launcher window state.
 
 Input IO is bounded and off the game thread. External samples expire after 500 ms, releasing
 held input. Neutral input is required on handover/recovery. Short button transitions are queued;
@@ -226,7 +228,8 @@ log. Shared Minecraft `logs/latest.log` is not authoritative because concurrent 
 
 Automated tests cover selection, immutable samples, input transitions/timeouts, reservations,
 capacity, reconnect priority, launch correlation, layouts, authentication, world generations,
-and IPC framing/disconnect. Hardware validation must additionally exercise real gamepads,
+and IPC framing/disconnect. The launcher tests also verify that three guests receive controller
+samples while a UI callback is blocked. Hardware validation must additionally exercise real gamepads,
 held attack/menu-click release, DPI resizing, unplug/reclaim, and access from a second LAN
 device. A successful build alone does not validate mixin targets or native embedding.
 Recorded checks and remaining manual acceptance scenarios are in `validation/RESULTS.md`.
