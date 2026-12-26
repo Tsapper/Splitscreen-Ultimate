@@ -70,10 +70,10 @@ Check(join.ClientReady && join.Begin() && join.Attempt > previousWorld, "Reuse t
 Check(!join.Report(previousWorld, GuestPhase.Leaving) && !join.Report(previousWorld, GuestPhase.Loading), "Reject late reports from the old world");
 Check(join.Report(join.Attempt, GuestPhase.Loading) && join.Report(join.Attempt, GuestPhase.InWorld), "Show the reused guest in the next world");
 
-var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+var received = new TaskCompletionSource<(string Type, bool DedicatedReader)>(TaskCreationOptions.RunContinuationsAsynchronously);
 var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 using (var server = new IpcServer(new SessionInputGate(), (peer, message) => {
-    received.TrySetResult(message["type"]!.GetValue<string>());
+    received.TrySetResult((message["type"]!.GetValue<string>(), !System.Threading.Thread.CurrentThread.IsThreadPoolThread));
     peer.Send(new JsonObject { ["type"] = "reply" });
     return Task.CompletedTask;
 }, _ => disconnected.TrySetResult())) {
@@ -81,9 +81,14 @@ using (var server = new IpcServer(new SessionInputGate(), (peer, message) => {
         await client.ConnectAsync("127.0.0.1", server.Port);
         using var writer = new StreamWriter(client.GetStream(), leaveOpen: true) { AutoFlush = true };
         using var reader = new StreamReader(client.GetStream(), leaveOpen: true);
-        await writer.WriteLineAsync("{\"type\":\"probe\"}");
-        Check(await received.Task.WaitAsync(TimeSpan.FromSeconds(5)) == "probe", "IPC receives JSON");
+        // Split a message across socket writes and put the next frame in the same buffer.
+        await writer.WriteAsync("{\"type\":\"pro");
+        await writer.WriteAsync("be\"}\r\n{\"type\":\"next\"}\n");
+        var first = await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Check(first.Type == "probe", "IPC receives JSON");
+        Check(first.DedicatedReader, "IPC reads must run independently of the shared worker pool");
         Check(JsonNode.Parse((await reader.ReadLineAsync())!)!["type"]!.GetValue<string>() == "reply", "IPC replies");
+        Check(JsonNode.Parse((await reader.ReadLineAsync())!)!["type"]!.GetValue<string>() == "reply", "IPC receives consecutive frames");
     }
     await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(5));
 }

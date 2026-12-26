@@ -6,6 +6,7 @@ import net.minecraft.client.gui.screens.options.OptionsScreen;
 import tsapper.simple_controller_support.client.gui.ControllerControlsScreen;
 import tsapper.simple_controller_support.api.*;
 import tsapper.simple_controller_support.client.controller.ControllerButton;
+import tsapper.simple_controller_support.client.controller.ControllerAxis;
 import tsapper.splitscreen_ultimate.SplitscreenUltimateMod;
 import java.util.*;
 
@@ -19,6 +20,9 @@ final class PrototypeSmoke {
     private int tick, worlds, stable;
     private boolean testedGuestExit;
     private final long started = System.nanoTime();
+    private long playStarted;
+
+    boolean playing() { return playStarted != 0; }
 
     static void checkGuestMenu(Minecraft mc) {
         var parent = mc.screen;
@@ -32,7 +36,7 @@ final class PrototypeSmoke {
 
     void tick(SessionClient session, int ready, int inWorld, int observedInput) {
         var mc = Minecraft.getInstance();
-        if (System.nanoTime() - started > 600_000_000_000L) {
+        if (!playing() && System.nanoTime() - started > 600_000_000_000L) {
             SplitscreenUltimateMod.LOGGER.error("SPLITSCREEN_SMOKE FAIL: timeout, phase {} ready {} world {}", phase, ready, inWorld);
             mc.stop(); return;
         }
@@ -46,6 +50,10 @@ final class PrototypeSmoke {
         }
         tick++;
         if (phase == Phase.PLAY && inWorld == players) stable++;
+        if (playing()) {
+            play(mc, inWorld);
+            return;
+        }
         for (int i = 0; i < pads.size(); i++) {
             boolean claimMain = phase == Phase.CLAIM_MAIN && i == 0 && tick == 20;
             // Wait for the previous guest to join and retry if its profile gate was still closing.
@@ -76,6 +84,11 @@ final class PrototypeSmoke {
         } else if (phase == Phase.PLAY && inWorld == 4 && stable == 40) {
             mc.getWindow().toggleFullScreen();
         } else if (phase == Phase.PLAY && inWorld == 4 && observedInput == 3 && stable > 90) {
+            if (Boolean.getBoolean("splitscreen.smoke.play")) {
+                playStarted = System.nanoTime();
+                SplitscreenUltimateMod.LOGGER.info("SPLITSCREEN_PLAY start {}", System.currentTimeMillis());
+                return;
+            }
             if (!testedGuestExit) {
                 phase = Phase.WAIT_FOR_GUEST_EXIT;
                 session.smokeDisconnectGuest(2);
@@ -111,6 +124,29 @@ final class PrototypeSmoke {
             }
         }
         if (tick % 200 == 0) SplitscreenUltimateMod.LOGGER.info("SPLITSCREEN_SMOKE progress: phase {} ready {} world {} observed {} stable {}", phase, ready, inWorld, observedInput, stable);
+    }
+
+    private void play(Minecraft mc, int inWorld) {
+        long elapsed = (System.nanoTime() - playStarted) / 1_000_000L;
+        if (inWorld != 4 || mc.level == null || mc.screen != null) {
+            SplitscreenUltimateMod.LOGGER.error("SPLITSCREEN_PLAY FAIL at {} ms: players {}, screen {}", elapsed, inWorld, mc.screen);
+            mc.stop();
+            return;
+        }
+        if (elapsed >= 300_000) {
+            SplitscreenUltimateMod.LOGGER.info("SPLITSCREEN_PLAY complete {} ms at {}", elapsed, System.currentTimeMillis());
+            mc.stop();
+            return;
+        }
+        for (int i = 0; i < pads.size(); i++) {
+            // Walk forward, sweeping the camera left and right. Stagger the neutral periods between players.
+            long cycle = (elapsed + i * 500) % 4000;
+            var axes = cycle < 100 ? Map.<ControllerAxis, Float>of() : Map.of(
+                    ControllerAxis.LEFT_Y, -1f,
+                    ControllerAxis.RIGHT_X, cycle < 2000 ? 0.35f : -0.35f);
+            pads.get(i).submit(new ControllerSample(axes, cycle >= 100 && cycle % 1000 < 300
+                    ? Set.of(ControllerButton.A) : Set.of()));
+        }
     }
 
     private void createWorld() {

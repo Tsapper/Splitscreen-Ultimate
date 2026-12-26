@@ -111,6 +111,11 @@ public sealed class Launcher
         if (Smoke) {
             properties = properties.Append("-Dsplitscreen.smoke=true").ToArray();
             if (prepared.Configuration.Pack != null) properties = properties.Append("-Dsplitscreen.smoke.pack=true").ToArray();
+            else if (Environment.GetCommandLineArgs().Contains("--smoke-play")) {
+                properties = properties.Append("-Dsplitscreen.smoke.play=true").ToArray();
+                if (instance.Slot == 1 && Environment.GetCommandLineArgs().Contains("--smoke-play-history"))
+                    properties = properties.Append("-Dsplitscreen.smoke.play.history=true").ToArray();
+            }
         }
 
         Process process;

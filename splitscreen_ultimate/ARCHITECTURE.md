@@ -47,6 +47,7 @@ This is a four-local-player prototype. In launcher sessions the main instance ow
 - Run NeoForge: `./gradlew :neoforge:runClient`.
 - Run directories: `fabric/run` and `neoforge/run`.
 - Tests: `./gradlew :common:test` (included in build) covers main reservation/capacity/reconnect/launch-correlation logic. A build alone does not prove runtime mixin compatibility. Launcher smoke fixture and manual hardware checks are described in `../PROTOTYPE.md`.
+- The opt-in `splitscreen.smoke.play` fixture drives four simulated pads through the regular controller API for five minutes. `PlayTrace` correlates host sample timestamps, launcher receipt, guest socket receipt, game-thread application and camera movement in each process. See `../PROTOTYPE.md` for the launcher command.
 
 ## Architecture and conventions
 

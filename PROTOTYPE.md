@@ -215,7 +215,8 @@ the active guest and adds the current attempt. The main peer must have acknowled
 unblocked epoch. The slot, route and generation must match the guest activated by the launcher UI.
 `toggleFullscreen` changes the launcher window state.
 
-Input IO is bounded and off the game thread. External samples expire after 500 ms, releasing
+Input IO is bounded and off the game thread. Each launcher connection uses a dedicated reader
+and writer, with a 512-message outgoing queue. External samples expire after 500 ms, releasing
 held input. Neutral input is required on handover/recovery. Short button transitions are queued;
 redundant analog updates coalesce. GLFW slots and observed-connection UUIDs remain local to
 the main process; guests receive samples through generic virtual controllers.
@@ -235,7 +236,24 @@ dotnet run --project Tests/Prototype.Tests.csproj
 
 # Opt-in end-to-end fixture; launches four real clients using simulated controller samples
 dotnet run --project "Splitscreen Ultimate.csproj" -- --prototype-smoke-test
+
+# Five minutes of four-player movement and camera input in a normal Overworld
+dotnet run --project "Splitscreen Ultimate.csproj" -- --prototype-smoke-test --smoke-play
 ```
+
+With `--smoke-play`, the fixture uses one new peaceful survival world with normal terrain,
+structures and seed 12345. Fall damage is disabled in this test world to keep the cameras
+active through drops. Once the three guests have applied input, all four simulated
+controllers walk forward, jump and turn for 300 seconds. The run ends before guest replacement
+and LAN publication. Each client logs `SPLITSCREEN_PLAY` timing in its smoke console log.
+Compare the Unix millisecond timestamps across players. The host measures sample generation,
+and guests measure sample application, frame intervals and camera turns. The `delay` entries
+split late samples into time to launcher receipt, time to guest socket receipt and time to
+application on the game thread. The scripted sticks return to neutral for 100 ms every four
+seconds. `SPLITSCREEN_PLAY complete` indicates elapsed play time.
+Add `--smoke-play-history` to retain up to 4096 messages in the host's output queue instead
+of 512 for this diagnostic run. This lets the test measure recovery after a long interruption.
+Use the default queue to reproduce overflow and disconnection.
 
 The fixture creates two uniquely named `splitscreen-smoke-*` worlds under the separate
 `Splitscreen Ultimate/minecraft/smoke/game` directory, shared by the test clients. It uses isolated

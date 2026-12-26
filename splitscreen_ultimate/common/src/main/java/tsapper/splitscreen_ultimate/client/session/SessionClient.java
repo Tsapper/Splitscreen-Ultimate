@@ -36,6 +36,7 @@ public final class SessionClient {
     private String error = "";
     private List<String> statusLines = List.of();
     private final PrototypeSmoke smoke;
+    private final PlayTrace trace;
     private final Set<Integer> observedInput = new HashSet<>();
     private long observedAttempt;
     private static final class GuestReturnScreen extends TitleScreen {}
@@ -44,6 +45,7 @@ public final class SessionClient {
         this.config = config;
         GlfwActiveWindowGuard.install(GLFWNativeWin32.glfwGetWin32Window(mc.getWindow().getWindow()));
         smoke = config.main() && Boolean.getBoolean("splitscreen.smoke") ? new PrototypeSmoke() : null;
+        trace = Boolean.getBoolean("splitscreen.smoke.play") ? new PlayTrace(config.slot()) : null;
         INSTANCE = this;
         ControllerSupport.disable();
         ControllerSupport.setPhysicalInputEnabled(false);
@@ -60,7 +62,10 @@ public final class SessionClient {
         if (ipc == null) {
             long hwnd = GLFWNativeWin32.glfwGetWin32Window(mc.getWindow().getWindow());
             ipc = new IpcClient(config, hwnd,
-                    message -> mc.execute(() -> receive(message)),
+                    message -> {
+                        if (trace != null && message.has("playTime")) message.addProperty("arrived", System.currentTimeMillis());
+                        mc.execute(() -> receive(message));
+                    },
                     problem -> mc.execute(() -> {
                         SplitscreenUltimateMod.LOGGER.error("Launcher connection failed: {}", problem);
                         error = "Launcher: " + problem; registered = false;
@@ -138,6 +143,7 @@ public final class SessionClient {
 
     private void input(ControllerFrame frame) {
         if (!registered) return;
+        if (trace != null && (smoke == null || smoke.playing())) trace.frame(mc, frame);
         if (!config.main()) {
             if (Boolean.getBoolean("splitscreen.smoke") && active && frame.controllerInputActive() && observedAttempt != attempt
                     && frame.controllers().stream().anyMatch(c -> c.info().connectionId().equals(external.connectionId())
@@ -184,6 +190,11 @@ public final class SessionClient {
                 message.addProperty("generation", generation);
                 message.addProperty("epoch", inputGate.epoch());
                 message.add("sample", IpcClient.GSON.toJsonTree(new ControllerSample(device.axes(), device.down())));
+                if (trace != null && smoke.playing()) {
+                    long nowMs = System.currentTimeMillis();
+                    trace.sample(player.slot, nowMs);
+                    message.addProperty("playTime", nowMs);
+                }
                 ipc.send(message); sent.put(player.slot, device); sentAt.put(player.slot, now);
                 if (Boolean.getBoolean("splitscreen.smoke") && device.pressed().contains(ControllerButton.A))
                     SplitscreenUltimateMod.LOGGER.info("SPLITSCREEN_SMOKE forwarding A to player {}", player.slot);
@@ -321,7 +332,8 @@ public final class SessionClient {
                     long seq = message.get("sequence").getAsLong(); if (seq <= lastSequence) break;
                     lastSequence = seq;
                     external.submit(readSample(message.getAsJsonObject("sample")));
-                    if (Boolean.getBoolean("splitscreen.smoke") && message.getAsJsonObject("sample").getAsJsonArray("down").toString().contains("\"A\""))
+                    if (trace != null && message.has("playTime")) trace.received(message);
+                    else if (Boolean.getBoolean("splitscreen.smoke") && message.getAsJsonObject("sample").getAsJsonArray("down").toString().contains("\"A\""))
                         SplitscreenUltimateMod.LOGGER.info("SPLITSCREEN_SMOKE guest received A (active {})", active);
                 }
                 default -> { }

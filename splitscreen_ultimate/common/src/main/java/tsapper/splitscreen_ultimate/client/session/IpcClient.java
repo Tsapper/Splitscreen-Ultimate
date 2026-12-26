@@ -10,9 +10,14 @@ import java.util.function.Consumer;
 /** Bounded background IO. Minecraft callbacks are scheduled by the receiver, never by this class. */
 public final class IpcClient implements AutoCloseable {
     public static final Gson GSON = new Gson();
-    private final BlockingQueue<String> outgoing = new ArrayBlockingQueue<>(512);
+    // The diagnostic run can retain a longer backlog to observe recovery after a long stall.
+    private final BlockingQueue<String> outgoing = new ArrayBlockingQueue<>(
+            Boolean.getBoolean("splitscreen.smoke.play.history") ? 4096 : 512);
     private volatile Socket socket;
     private volatile boolean closed;
+    private final boolean trace = Boolean.getBoolean("splitscreen.smoke.play");
+    private volatile long writeStarted;
+    private volatile long writeCompleted;
     private final Consumer<String> failure;
     public IpcClient(LaunchConfig config, long hwnd, Consumer<JsonObject> receiver, Consumer<String> failure) {
         this.failure = failure;
@@ -31,7 +36,14 @@ public final class IpcClient implements AutoCloseable {
                 startDaemon("splitscreen-ipc-writer", () -> {
                     try {
                         while (!closed) { String line = outgoing.poll(1, TimeUnit.SECONDS); if (line != null) {
+                            if (trace) writeStarted = System.currentTimeMillis();
                             writer.write(line); writer.newLine(); writer.flush();
+                            if (trace) {
+                                writeCompleted = System.currentTimeMillis();
+                                if (writeCompleted - writeStarted >= 100)
+                                    tsapper.splitscreen_ultimate.SplitscreenUltimateMod.LOGGER.info(
+                                            "SPLITSCREEN_PLAY writer at={} duration={} queued={}", writeStarted, writeCompleted - writeStarted, outgoing.size());
+                            }
                         } }
                     } catch (Exception e) { fail(e); }
                 });
@@ -59,7 +71,11 @@ public final class IpcClient implements AutoCloseable {
     }
     public static JsonObject message(String type) { var m = new JsonObject(); m.addProperty("type", type); return m; }
     public void send(JsonObject message) {
-        if (!closed && !outgoing.offer(message.toString())) fail(new IOException("IPC output overflow"));
+        if (!closed && !outgoing.offer(message.toString())) {
+            if (trace) tsapper.splitscreen_ultimate.SplitscreenUltimateMod.LOGGER.error(
+                    "SPLITSCREEN_PLAY overflow at={} lastWriteStart={} lastWriteEnd={}", System.currentTimeMillis(), writeStarted, writeCompleted);
+            fail(new IOException("IPC output overflow"));
+        }
     }
     private synchronized void fail(Exception e) {
         if (closed) return;

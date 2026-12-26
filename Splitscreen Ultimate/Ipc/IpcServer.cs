@@ -18,6 +18,7 @@ public sealed class IpcServer : IDisposable
         {
             if (peer.Player == null || message["type"]?.GetValue<string>() != "input")
                 return received(peer, message);
+            if (message.ContainsKey("playTime")) message["relayTime"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             inputGate.Forward(peer, message);
             return Task.CompletedTask;
         }
@@ -26,7 +27,7 @@ public sealed class IpcServer : IDisposable
         _ = Task.Run(async () => {
             try { while (!cancellation.IsCancellationRequested) {
                 var client = await listener.AcceptTcpClientAsync(cancellation.Token);
-                _ = new IpcPeer(client).Run(Dispatch, closed, cancellation.Token);
+                new IpcPeer(client).Start(Dispatch, closed, cancellation.Token);
             } } catch (OperationCanceledException) { }
         });
     }

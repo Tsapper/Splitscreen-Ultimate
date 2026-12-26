@@ -27,12 +27,17 @@ final class SessionGame {
     static void disconnect(Minecraft mc, Screen next) { mc.disconnect(next); }
     static Screen waitingScreen() { return new GenericMessageScreen(text("splitscreen_ultimate.waiting_for_host")); }
     static void createSmokeWorld(Minecraft mc, String name) {
+        boolean normal = Boolean.getBoolean("splitscreen.smoke.play");
+        var rules = new net.minecraft.world.level.GameRules();
+        // Keep a fall on the test route from leaving a guest on the death screen.
+        if (normal) rules.getRule(net.minecraft.world.level.GameRules.RULE_FALL_DAMAGE).set(false, null);
         mc.createWorldOpenFlows().createFreshLevel(name,
-                new net.minecraft.world.level.LevelSettings(name, GameType.CREATIVE, false, net.minecraft.world.Difficulty.PEACEFUL,
-                        true, new net.minecraft.world.level.GameRules(), net.minecraft.world.level.WorldDataConfiguration.DEFAULT),
-                new net.minecraft.world.level.levelgen.WorldOptions(12345L, false, false), registries -> registries
+                new net.minecraft.world.level.LevelSettings(name, normal ? GameType.SURVIVAL : GameType.CREATIVE, false, net.minecraft.world.Difficulty.PEACEFUL,
+                        true, rules, net.minecraft.world.level.WorldDataConfiguration.DEFAULT),
+                new net.minecraft.world.level.levelgen.WorldOptions(12345L, normal, false), registries -> registries
                         .registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET)
-                        .getHolderOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.FLAT).value().createWorldDimensions(), new TitleScreen());
+                        .getHolderOrThrow(normal ? net.minecraft.world.level.levelgen.presets.WorldPresets.NORMAL
+                                : net.minecraft.world.level.levelgen.presets.WorldPresets.FLAT).value().createWorldDimensions(), new TitleScreen());
     }
     static void setSmokeControls(Minecraft mc, boolean autoJump) { mc.options.autoJump().set(autoJump); }
     static void setSmokeFov(Minecraft mc, int fov) { mc.options.fov().set(fov); }
