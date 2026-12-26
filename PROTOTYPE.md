@@ -106,6 +106,7 @@ their own persistence rules.
   Select a saved profile or create one, then choose **Continue** to open the instance library.
   Select the default or an added instance, optionally configure its name/memory, then choose
   **Launch** to start player one. **Back to profiles** releases the startup profile reservation.
+  **Open Minecraft folder** opens the selected instance's game directory in File Explorer, creating it if needed.
   Startup and loading screens are ordinary launcher pages; native game hosts are hidden beneath them.
 - Player one can use keyboard/mouse in the main menu and in gameplay at any time outside a launcher
   modal, including after the assigned controller disconnects. The first controller to press A claims

@@ -112,7 +112,7 @@ public partial class MainWindow : Window
                 profilePicker.Confirmed += profile => _ = SelectProfile(profile);
                 profilePicker.Canceled += CancelProfile;
                 var configurations = new ConfigurationStore(Path.Combine(launcher.DataDirectory, Smoke ? "minecraft/smoke/instances.json" : "instances.json"));
-                instanceLibrary = new InstanceLibrary(configurations);
+                instanceLibrary = new InstanceLibrary(configurations, launcher.InstanceDirectory);
                 instanceLibrary.LaunchRequested += LaunchSelectedConfiguration;
                 importer = new ModpackImporter(configurations, launcher.InstanceDirectory, PackHttp.Shared,
                     Environment.GetEnvironmentVariable(ModpackImporter.CurseForgeKeyVariable));

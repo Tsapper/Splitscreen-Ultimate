@@ -6,6 +6,8 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Splitscreen_Ultimate.Configurations;
 using System;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -15,6 +17,7 @@ namespace Splitscreen_Ultimate.UI.Menus;
 internal sealed class InstanceLibrary : MenuView
 {
     private readonly ConfigurationStore store;
+    private readonly string instanceDirectory;
     private readonly StackPanel panel = new() { Spacing = 12 };
     private readonly TextBlock error = new() { Foreground = Brushes.OrangeRed, TextWrapping = TextWrapping.Wrap };
     private MinecraftConfiguration? selected;
@@ -27,7 +30,12 @@ internal sealed class InstanceLibrary : MenuView
     public event Action? ImportRequested;
     public event Action? BackRequested;
 
-    public InstanceLibrary(ConfigurationStore store) { this.store = store; SetPanel(panel); }
+    public InstanceLibrary(ConfigurationStore store, string instanceDirectory)
+    {
+        this.store = store;
+        this.instanceDirectory = instanceDirectory;
+        SetPanel(panel);
+    }
 
     public void Begin(string profileName, MinecraftConfiguration? selection = null, string? issue = null)
     {
@@ -77,6 +85,9 @@ internal sealed class InstanceLibrary : MenuView
         if (selected?.Pack is { } pack)
             panel.Children.Add(new TextBlock { Text = $"{pack.Source} · {pack.Name} {pack.Release}".TrimEnd(), TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(error);
+        var folder = Button("Open Minecraft folder", OpenMinecraftFolder);
+        folder.IsEnabled = selected != null && store.LoadError == null;
+        panel.Children.Add(folder);
         var launch = Button("Launch" + (selected == null ? "" : " " + selected.Name), () => { if (selected != null) LaunchRequested?.Invoke(selected); });
         launch.IsEnabled = selected != null && store.LoadError == null; panel.Children.Add(launch);
         var actions = new UniformGrid { Columns = 2, RowSpacing = 8, ColumnSpacing = 12 };
@@ -91,6 +102,20 @@ internal sealed class InstanceLibrary : MenuView
         FocusInitial();
         if (selectedCard != null && !focusSelection)
             Dispatcher.UIThread.Post(() => selectedCard.BringIntoView(), DispatcherPriority.Loaded);
+    }
+
+    private void OpenMinecraftFolder()
+    {
+        if (selected == null) return;
+        string path = selected.GameDirectory(instanceDirectory);
+        try {
+            Directory.CreateDirectory(path);
+            using var process = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            error.Text = "";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Win32Exception) {
+            error.Text = $"Could not open the Minecraft folder. {e.Message}";
+        }
     }
 
     public override void FocusInitial()

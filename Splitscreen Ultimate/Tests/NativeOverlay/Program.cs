@@ -450,7 +450,7 @@ public sealed class OverlayTestApp : Application
         var window = new Window { Title = "Instance library regression", Width = 1000, Height = 850 };
         try {
             var store = new ConfigurationStore(Path.Combine(directory, "instances.json"));
-            var library = new InstanceLibrary(store); library.Begin("Tester");
+            var library = new InstanceLibrary(store, directory); library.Begin("Tester");
             window.Content = library; window.Show(); await Settle();
             Button Find(string label) => library.GetVisualDescendants().OfType<Button>().First(b => b.Content?.ToString() == label);
             void Confirm(string label) { Find(label).Focus(); MenuControllerInput.Dispatch(library, MenuAction.Confirm); }
