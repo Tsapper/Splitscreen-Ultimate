@@ -2,7 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Splitscreen_Ultimate.Configurations;
 
@@ -20,12 +23,34 @@ public sealed record MinecraftVersionProfile(string Minecraft, int Java, string 
 
 public static class MinecraftVersions
 {
-    private sealed record Catalog(string DefaultMinecraft, MinecraftVersionProfile[] Targets);
+    private sealed record Catalog(string DefaultMinecraft, string[] FabricLoaderVersions, MinecraftVersionProfile[] Targets);
     private static readonly Catalog Data = Load();
 
     public static MinecraftVersionProfile Default => Get(Data.DefaultMinecraft);
     public static IReadOnlyList<MinecraftTarget> Supported { get; } =
         Data.Targets.SelectMany(target => target.Targets()).ToArray();
+
+    internal static string[] FabricLoaders(MinecraftVersionProfile profile, IEnumerable<string>? releases = null) =>
+        Data.FabricLoaderVersions.Append(profile.FabricLoader)
+            .Concat(releases ?? [])
+            .Where(version => Version.TryParse(version, out var parsed) && parsed.Build >= 0 && parsed.Revision < 0 &&
+                ModVersion.Compare(version, profile.FabricLoader) >= 0)
+            .Distinct()
+            .OrderBy(Version.Parse)
+            .ToArray();
+
+    internal static async Task<string[]> FetchFabricLoaders(PackHttp http)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try {
+            using var document = await http.GetJson("https://meta.fabricmc.net/v2/versions/loader", timeout.Token);
+            return document!.RootElement.EnumerateArray()
+                .Select(entry => entry.Text("version")).ToArray();
+        } catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException or
+            JsonException or InvalidOperationException or KeyNotFoundException) {
+            return [];
+        }
+    }
 
     public static MinecraftVersionProfile Get(string version) =>
         Data.Targets.SingleOrDefault(target => target.Minecraft == version) ??

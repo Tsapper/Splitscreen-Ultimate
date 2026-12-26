@@ -8,6 +8,7 @@ using Splitscreen_Ultimate.Configurations;
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace Splitscreen_Ultimate.UI.Menus;
 
@@ -19,6 +20,8 @@ internal sealed class InstanceLibrary : MenuView
     private MinecraftConfiguration? selected;
     private Button? initialFocus;
     private WrapPanel? instanceCards;
+    private Button? fabricButton;
+    private Action<int>? stepFabric;
     private bool editing;
     public event Action<MinecraftConfiguration>? LaunchRequested;
     public event Action? ImportRequested;
@@ -36,6 +39,8 @@ internal sealed class InstanceLibrary : MenuView
 
     private void ShowLibrary(string? issue = null, bool focusSelection = false)
     {
+        fabricButton = null;
+        stepFabric = null;
         editing = false; panel.Children.Clear(); error.Text = issue ?? store.LoadError;
         panel.Children.Add(new TextBlock { Text = "Choose a Minecraft instance", FontSize = 28 });
         panel.Children.Add(new TextBlock { Text = $"Playing as {ProfileName} · A: select   B: back", TextWrapping = TextWrapping.Wrap });
@@ -45,7 +50,7 @@ internal sealed class InstanceLibrary : MenuView
         Button? selectedCard = null;
         foreach (var configuration in store.Configurations) {
             bool isSelected = selected?.Id == configuration.Id;
-            string detail = $"{configuration.Target.GameVersion} · {configuration.Target.Loader}\n{configuration.MaximumRamMb} MB per player";
+            string detail = $"{configuration.Target.GameVersion} · {configuration.Target.Loader} {configuration.Target.LoaderVersion}\n{configuration.MaximumRamMb} MB per player";
             if (configuration.Pack is { } origin) detail += $" · {origin.Source}";
             var card = CardButton(configuration.Name + (isSelected ? "  ✓" : ""), configuration.Name,
                 detail, isSelected, () => {
@@ -95,8 +100,12 @@ internal sealed class InstanceLibrary : MenuView
 
     internal override bool TryNavigate(NavigationDirection direction)
     {
-        if (editing || instanceCards == null || TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not Button card ||
-            !instanceCards.Children.Contains(card)) return false;
+        if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not Button card) return false;
+        if (card == fabricButton && direction is NavigationDirection.Left or NavigationDirection.Right) {
+            stepFabric!(direction == NavigationDirection.Left ? -1 : 1);
+            return true;
+        }
+        if (editing || instanceCards == null || !instanceCards.Children.Contains(card)) return false;
         var bounds = card.Bounds;
         var buttons = instanceCards.Children.OfType<Button>();
         Button? next = direction switch {
@@ -128,12 +137,41 @@ internal sealed class InstanceLibrary : MenuView
         var target = configuration?.Target ?? MinecraftTarget.Default;
         if (configuration == null) {
             var choices = MinecraftVersions.Supported.ToArray();
+            int index = Array.IndexOf(choices, target);
+            string[] releases = [];
+            string[] versions = [];
+            var loader = Button("", () => stepFabric!(1));
             Button? targetButton = null;
-            targetButton = Button(target.Display, () => {
-                target = choices[(Array.IndexOf(choices, target) + 1) % choices.Length];
-                targetButton!.Content = target.Display;
+            targetButton = Button("", () => {
+                index = (index + 1) % choices.Length;
+                target = choices[index];
+                UpdateTarget();
             });
+            fabricButton = loader;
+            stepFabric = step => {
+                int current = Array.IndexOf(versions, target.LoaderVersion);
+                target = target with { LoaderVersion = versions[(current + step + versions.Length) % versions.Length] };
+                loader.Content = $"Fabric Loader {target.LoaderVersion}";
+            };
+            void UpdateTarget()
+            {
+                loader.IsVisible = target.Loader == ModLoader.Fabric;
+                targetButton!.Content = loader.IsVisible ? $"Minecraft {target.GameVersion} · Fabric" : target.Display;
+                if (loader.IsVisible) {
+                    versions = MinecraftVersions.FabricLoaders(target.Profile, releases);
+                    loader.Content = $"Fabric Loader {target.LoaderVersion}";
+                }
+            }
+            async Task RefreshVersions()
+            {
+                releases = await MinecraftVersions.FetchFabricLoaders(PackHttp.Shared);
+                if (fabricButton == loader && loader.IsVisible)
+                    versions = MinecraftVersions.FabricLoaders(target.Profile, releases);
+            }
+            UpdateTarget();
             panel.Children.Add(targetButton);
+            panel.Children.Add(loader);
+            _ = RefreshVersions();
         } else panel.Children.Add(new TextBlock { Text = target.Display, TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(memoryLabel);
         panel.Children.Add(Button("Less memory", () => { memory = Math.Max(1024, memory - 512); MemoryText(); }));

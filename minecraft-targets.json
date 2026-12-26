@@ -1,5 +1,6 @@
 {
   "defaultMinecraft": "1.21.1",
+  "fabricLoaderVersions": ["0.19.5", "0.20.0", "0.20.1"],
   "targets": [
     {
       "minecraft": "1.16.1",

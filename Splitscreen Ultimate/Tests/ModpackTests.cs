@@ -27,12 +27,26 @@ internal static class ModpackTests
         Directory.CreateDirectory(root);
         try {
             await Modrinth(root, check);
+            await FabricLoaders(check);
             await CurseForge(root, check);
             await Preflight(root, check);
             await BundledUpdates(root, check);
             Console.WriteLine("Passed: Modrinth and CurseForge import, manual recovery, rollback, loader checks, non-destructive mod repair and bundled updates for both loaders.");
         } finally {
             Directory.Delete(root, true);
+        }
+    }
+
+    private static async Task FabricLoaders(Action<bool, string> check)
+    {
+        using var client = new HttpClient(new TestHandler(_ => new HttpResponseMessage {
+            Content = new StringContent("""[{"version":"0.20.10"},{"version":"0.19.4"},{"version":"0.20.1"},{"version":"invalid"}]""")
+        }));
+        var releases = await MinecraftVersions.FetchFabricLoaders(new PackHttp(client));
+        foreach (var target in MinecraftVersions.Supported.Where(target => target.Loader == ModLoader.Fabric)) {
+            var versions = MinecraftVersions.FabricLoaders(target.Profile, releases);
+            check(versions.SequenceEqual(["0.19.5", "0.20.0", "0.20.1", "0.20.10"]),
+                "Fabric choices merge local and online versions in numeric order, starting at the minimum");
         }
     }
 

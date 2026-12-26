@@ -455,10 +455,23 @@ public sealed class OverlayTestApp : Application
             Button Find(string label) => library.GetVisualDescendants().OfType<Button>().First(b => b.Content?.ToString() == label);
             void Confirm(string label) { Find(label).Focus(); MenuControllerInput.Dispatch(library, MenuAction.Confirm); }
             Confirm("Add instance"); await Settle();
+            Confirm("Minecraft 1.21.1 · Fabric"); await Settle();
+            Check(!library.GetVisualDescendants().OfType<Button>().Any(b => b.IsVisible && b.Content?.ToString()?.StartsWith("Fabric Loader ") == true),
+                "NeoForge hides the Fabric Loader picker");
+            Confirm("Minecraft 1.21.1 · NeoForge 21.1.248"); await Settle();
+            Confirm("Minecraft 1.16.1 · Fabric"); await Settle();
+            Confirm("Fabric Loader 0.19.5"); await Settle();
+            Check(Find("Fabric Loader 0.20.0").Focus(), "The next Fabric release is selectable");
+            MenuControllerInput.Dispatch(library, MenuAction.Right); await Settle();
+            Check(Find("Fabric Loader 0.20.1").IsFocused, "Controller steps forward through loader versions");
+            MenuControllerInput.Dispatch(library, MenuAction.Left); await Settle();
             library.GetVisualDescendants().OfType<TextBox>().Single().Text = "Adventure";
             Confirm("More memory"); Confirm("Save"); await Settle();
             var added = store.Configurations.Single(c => c.Name == "Adventure");
             Check(added.MaximumRamMb == 2560, "Library adds a named instance with configurable memory");
+            Check(added.Target == (MinecraftTarget.Default with { LoaderVersion = "0.20.0" }) &&
+                new ConfigurationStore(Path.Combine(directory, "instances.json")).Configurations.Single(c => c.Id == added.Id).Target == added.Target,
+                "The selected Fabric Loader version survives saving and reopening the library");
             Confirm("Configure instance"); await Settle();
             library.GetVisualDescendants().OfType<TextBox>().Single().Text = "Adventure renamed";
             Confirm("More memory"); Confirm("Save"); await Settle();

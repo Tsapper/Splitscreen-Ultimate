@@ -50,6 +50,10 @@ Saved configurations live in launcher `instances.json` with stable
 IDs, names and per-player memory limits (1024–16384 MB, in 512 MB steps). Creating/editing metadata
 does not launch Java or download Minecraft. Version 1 configurations retain the Minecraft
 1.21.1/Fabric 0.19.5 default when read. Version 2 also saves the selected loader and pack information.
+In **Add instance**, choose a Minecraft version and loader, then use **Fabric Loader** to cycle through
+versions starting at 0.19.5. Click the button or press A to advance. Left and Right step through versions
+while the button has focus. The launcher checks Fabric Meta for newer releases and offers the catalog
+versions offline. **Save** records the exact selection for launch.
 All guests inherit the prepared loader and game directory. Profiles are saved atomically in launcher `profiles.json` with
 stable IDs and names. Profile IDs select the controls directory and the name supplies the offline username.
 Names use 3–16 ASCII letters, digits, or underscores and must be unique regardless of capitalization.
