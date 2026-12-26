@@ -43,7 +43,7 @@ final class PlayTrace {
     void frame(Minecraft mc, ControllerFrame frame) {
         if (mc.player == null || lastSample[slot == 1 ? 2 : slot] == 0) return;
         long now = System.currentTimeMillis();
-        float currentYaw = mc.player.getYRot();
+        float currentYaw = SessionGame.playerYaw(mc);
         if (lastFrame == 0) {
             lastReport = lastTurn = now;
             yaw = currentYaw;

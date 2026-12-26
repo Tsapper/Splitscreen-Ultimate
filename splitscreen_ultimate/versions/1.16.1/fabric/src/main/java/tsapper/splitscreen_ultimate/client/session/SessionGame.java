@@ -41,6 +41,7 @@ public final class SessionGame {
                 net.minecraft.core.RegistryAccess.builtin(),
                 new net.minecraft.world.level.levelgen.WorldGenSettings(12345L, false, false, dimensions));
     }
+    static float playerYaw(Minecraft mc) { return mc.player.yRot; }
     static void setSmokeControls(Minecraft mc, boolean autoJump) { mc.options.autoJump = autoJump; }
     static void setSmokeFov(Minecraft mc, int fov) { mc.options.fov = fov; }
     static boolean smokeSettingsApplied(Minecraft mc) {

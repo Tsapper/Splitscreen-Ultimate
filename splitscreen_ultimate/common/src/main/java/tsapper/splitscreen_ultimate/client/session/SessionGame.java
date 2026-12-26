@@ -39,6 +39,7 @@ final class SessionGame {
                         .getHolderOrThrow(normal ? net.minecraft.world.level.levelgen.presets.WorldPresets.NORMAL
                                 : net.minecraft.world.level.levelgen.presets.WorldPresets.FLAT).value().createWorldDimensions(), new TitleScreen());
     }
+    static float playerYaw(Minecraft mc) { return mc.player.getYRot(); }
     static void setSmokeControls(Minecraft mc, boolean autoJump) { mc.options.autoJump().set(autoJump); }
     static void setSmokeFov(Minecraft mc, int fov) { mc.options.fov().set(fov); }
     static boolean smokeSettingsApplied(Minecraft mc) {
