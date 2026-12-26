@@ -16,6 +16,7 @@ import org.lwjgl.glfw.GLFW;
 import tsapper.simple_controller_support.client.binding.ActionRegistry;
 import tsapper.simple_controller_support.client.binding.BindingAction;
 import tsapper.simple_controller_support.client.binding.BindingManager;
+import tsapper.simple_controller_support.client.config.ControllerConfig;
 import tsapper.simple_controller_support.client.controller.Controller;
 import tsapper.simple_controller_support.client.controller.ControllerButton;
 import tsapper.simple_controller_support.client.input.ControllerInputHandler;
@@ -41,12 +42,14 @@ public class ControllerControlsScreen extends OptionsSubScreen implements Contro
     protected void init() {
         bindingList = addWidget(new ControllerBindingList(this, minecraft));
         int center = width / 2;
-        addButton(new Button(center - 154, height - 50, 150, 20,
+        addButton(new Button(ControllerConfig.controllerOnly() ? center - 75 : center - 154, height - 50, 150, 20,
                 ClientCompatibility.translatable("simple_controller_support.controls.settings"),
                 button -> minecraft.setScreen(new ControllerSettingsScreen(this))));
-        addButton(new Button(center + 4, height - 50, 150, 20,
-                ClientCompatibility.translatable("simple_controller_support.controls.keyboard"),
-                button -> ControlsScreenRedirect.openVanilla(this)));
+        if (!ControllerConfig.controllerOnly()) {
+            addButton(new Button(center + 4, height - 50, 150, 20,
+                    ClientCompatibility.translatable("simple_controller_support.controls.keyboard"),
+                    button -> ControlsScreenRedirect.openVanilla(this)));
+        }
         resetAllButton = addButton(new Button(center - 154, height - 26, 150, 20,
                 ClientCompatibility.translatable("controls.resetAll"), button -> {
             BindingManager.resetAll();

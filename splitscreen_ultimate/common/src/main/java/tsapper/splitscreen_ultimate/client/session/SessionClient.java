@@ -22,6 +22,7 @@ public final class SessionClient {
     private ExternalController external;
     private IntegratedServer world;
     private long generation, attempt, sequence, lastSequence = -1, connectingSince;
+    private long optionsRevision, appliedOptionsRevision = -1;
     private boolean registered, clientReady, joined, active, shutdown;
     private boolean guestLeaving, smokeTimeout;
     private ConnectScreen connector;
@@ -102,7 +103,18 @@ public final class SessionClient {
     }
 
     private void tickGuest() {
+        if (appliedOptionsRevision < optionsRevision && SessionGame.ready(mc)) {
+            try {
+                ((ProfileOptionsAccess) mc.options).su$refreshOptions();
+                appliedOptionsRevision = optionsRevision;
+            } catch (java.io.IOException e) {
+                SplitscreenUltimateMod.LOGGER.error("Cannot read shared settings", e);
+                return;
+            }
+        }
         if (!clientReady && SessionGame.ready(mc)) {
+            if (Boolean.getBoolean("splitscreen.smoke") && !Boolean.getBoolean("splitscreen.smoke.pack"))
+                PrototypeSmoke.checkGuestMenu(mc);
             clientReady = true;
             ipc.send(IpcClient.message("clientReady"));
         }
@@ -131,7 +143,9 @@ public final class SessionClient {
                     && frame.controllers().stream().anyMatch(c -> c.info().connectionId().equals(external.connectionId())
                     && c.down().contains(ControllerButton.A))) {
                 observedAttempt = attempt;
-                ipc.send(attemptMessage("inputObserved"));
+                var observed = attemptMessage("inputObserved");
+                observed.addProperty("settingsApplied", SessionGame.smokeSettingsApplied(mc));
+                ipc.send(observed);
             }
             return;
         }
@@ -205,9 +219,17 @@ public final class SessionClient {
                     var reply = IpcClient.message("profileAccepted");
                     reply.addProperty("slot", slot); reply.addProperty("request", request); reply.addProperty("profileId", id); ipc.send(reply);
                 }
-                case "registered" -> registered = true;
+                case "registered" -> {
+                    registered = true;
+                    optionsRevision = message.get("optionsRevision").getAsLong();
+                    mc.options.save();
+                }
+                case "optionsChanged" -> {
+                    if (!config.main()) optionsRevision = Math.max(optionsRevision, message.get("optionsRevision").getAsLong());
+                }
                 case "inputObserved" -> {
-                    if (smoke != null && message.get("generation").getAsLong() == generation)
+                    if (smoke != null && message.get("generation").getAsLong() == generation
+                            && (Boolean.getBoolean("splitscreen.smoke.pack") || message.get("settingsApplied").getAsBoolean()))
                         observedInput.add(message.get("slot").getAsInt());
                 }
                 case "shutdown" -> {
@@ -441,4 +463,7 @@ public final class SessionClient {
         if (registered) ipc.send(IpcClient.message("retry"));
     }
     public void toggleFullscreen() { if (registered) ipc.send(IpcClient.message("toggleFullscreen")); }
+    public void optionsChanged() {
+        if (registered && config.main()) ipc.send(IpcClient.message("optionsChanged"));
+    }
 }

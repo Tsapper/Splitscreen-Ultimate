@@ -16,6 +16,7 @@ import org.lwjgl.glfw.GLFW;
 import tsapper.simple_controller_support.client.binding.ActionRegistry;
 import tsapper.simple_controller_support.client.binding.BindingAction;
 import tsapper.simple_controller_support.client.binding.BindingManager;
+import tsapper.simple_controller_support.client.config.ControllerConfig;
 import tsapper.simple_controller_support.client.controller.Controller;
 import tsapper.simple_controller_support.client.controller.ControllerButton;
 import tsapper.simple_controller_support.client.input.ControllerInputHandler;
@@ -60,8 +61,10 @@ public class ControllerControlsScreen extends OptionsSubScreen implements Contro
         LinearLayout topRow = footer.addChild(LinearLayout.horizontal().spacing(8));
         topRow.addChild(Button.builder(ClientCompatibility.translatable("simple_controller_support.controls.settings"),
                 button -> minecraft.setScreen(new ControllerSettingsScreen(this))).build());
-        topRow.addChild(Button.builder(ClientCompatibility.translatable("simple_controller_support.controls.keyboard"),
-                button -> ControlsScreenRedirect.openVanilla(this)).build());
+        if (!ControllerConfig.controllerOnly()) {
+            topRow.addChild(Button.builder(ClientCompatibility.translatable("simple_controller_support.controls.keyboard"),
+                    button -> ControlsScreenRedirect.openVanilla(this)).build());
+        }
 
         LinearLayout bottomRow = footer.addChild(LinearLayout.horizontal().spacing(8));
         resetAllButton = bottomRow.addChild(Button.builder(ClientCompatibility.translatable("controls.resetAll"), button -> {

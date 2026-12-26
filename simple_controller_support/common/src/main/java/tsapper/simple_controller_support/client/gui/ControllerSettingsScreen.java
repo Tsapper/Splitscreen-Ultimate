@@ -51,7 +51,14 @@ public class ControllerSettingsScreen extends OptionsSubScreen {
         widgets.add(new SettingSlider(text("combo_timeout"), 0.5, 5.0, 0.25,
                 () -> config.comboTimeout, value -> config.comboTimeout = (float) value,
                 value -> ClientCompatibility.translatable("simple_controller_support.settings.seconds", String.format("%.2f", value))));
-        widgets.add(controllerButton(config));
+        if (ControllerConfig.customFile()) {
+            var options = Minecraft.getInstance().options;
+            widgets.add(options.autoJump().createButton(options));
+            widgets.add(options.toggleCrouch().createButton(options));
+            widgets.add(options.toggleSprint().createButton(options));
+        } else {
+            widgets.add(controllerButton(config));
+        }
         widgets.add(Button.builder(ClientCompatibility.translatable("simple_controller_support.settings.reset"), button -> {
             config.resetSettings();
             minecraft.setScreen(new ControllerSettingsScreen(lastScreen));

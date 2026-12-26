@@ -11,6 +11,8 @@ namespace Splitscreen_Ultimate.UI.Shell;
 
 public partial class MainWindow
 {
+    private long optionsRevision;
+
     private void Receive(IpcPeer peer, JsonObject message)
     {
         if (stopping) { peer.Dispose(); return; }
@@ -25,12 +27,14 @@ public partial class MainWindow
                 var hwnd = new IntPtr(unchecked((long)raw));
                 if (!WindowEmbedder.BelongsToProcess(hwnd, instance.Process?.Id)) { peer.Dispose(); return; }
                 instance.Peer = peer; peer.Player = instance; instance.Hwnd = hwnd;
-                if (instance.Slot == 1) { launchFlow.GameReady(); menus.Clear(); }
+                if (instance.Slot == 1) { optionsRevision = 0; launchFlow.GameReady(); menus.Clear(); }
                 Record($"Player {slot} registered");
                 instance.Status = slot == 1 ? "Ready — waiting for world" : "Starting Minecraft";
                 WindowEmbedder.Hide(hwnd);
                 LayoutWindows();
-                peer.Send(SessionRules.Message("registered"));
+                var registration = SessionRules.Message("registered");
+                registration["optionsRevision"] = optionsRevision;
+                peer.Send(registration);
                 SendInputGate(instance);
                 BroadcastStatus(); return;
             }
@@ -39,6 +43,12 @@ public partial class MainWindow
                 live.Peer != peer || sender.ClosingSince != null) return;
             string type = message["type"]!.GetValue<string>();
             switch (type) {
+                case "optionsChanged" when sender.Slot == 1:
+                    var update = SessionRules.Message("optionsChanged");
+                    update["optionsRevision"] = ++optionsRevision;
+                    foreach (var guestPlayer in instances.Values.Where(i => i.Slot > 1 && i.ClosingSince == null))
+                        guestPlayer.Peer?.Send(update);
+                    break;
                 case "inputGateApplied":
                     if (inputGate.Acknowledge(sender, message["epoch"]!.GetValue<long>(), message["blocked"]!.GetValue<bool>())) {
                         Record($"Player {sender.Slot} acknowledged input gate {inputEpoch}");

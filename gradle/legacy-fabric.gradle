@@ -20,6 +20,7 @@ def sharedSources = tasks.register('legacySharedSources', Sync) {
                 .replace('import net.minecraft.client.gui.navigation.Screen', 'import tsapper.simple_controller_support.client.compat.navigation.Screen')
                 .replace('import net.minecraft.client.gui.screens.options.controls.ControlsScreen;', 'import net.minecraft.client.gui.screens.controls.ControlsScreen;')
                 .replace('import net.minecraft.client.gui.screens.options.OptionsSubScreen;', 'import net.minecraft.client.gui.screens.OptionsSubScreen;')
+                .replace('import net.minecraft.client.gui.screens.options.OptionsScreen;', 'import net.minecraft.client.gui.screens.OptionsScreen;')
                 .replace('net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen', 'net.minecraft.client.gui.screens.inventory.SignEditScreen')
                 .replace('instanceof AbstractSignEditScreen', 'instanceof SignEditScreen') }
     }

@@ -98,8 +98,18 @@ A consuming mod should compile against this mod's matching Minecraft and loader 
 declare Simple Controller Support as a required client dependency in loader metadata.
 Use a compatible version range for the API. Keep this mod separately installed at
 runtime; do not shade another copy into the consuming mod. Splitscreen Ultimate now consumes
-the 1.1.0 version-qualified artifacts using group-filtered `mavenLocal()` resolution,
+the 1.2.0 version-qualified artifacts using group-filtered `mavenLocal()` resolution,
 for example `simple_controller_support-common-1.21.1` or `simple_controller_support-fabric-1.16.1`.
+
+## Custom settings file and controller-only menu (1.2.0)
+
+Set the JVM property `simple_controller_support.configFile` before client initialization to
+select a separate JSON file for settings and bindings. On first use the normal config seeds
+the new file if available. Custom files omit device selection from the settings screen and
+use automatic preference. The controls screen offers vanilla auto-jump, sprint and sneak
+settings through Minecraft's Options. Set `simple_controller_support.controllerOnly=true`
+to hide the keyboard and mouse link. This is a menu setting independent of physical input
+gating. With both properties absent the normal standalone config and menus apply.
 
 ## External gamepads and physical input (1.1.0)
 

@@ -41,6 +41,11 @@ public final class SessionGame {
                 net.minecraft.core.RegistryAccess.builtin(),
                 new net.minecraft.world.level.levelgen.WorldGenSettings(12345L, false, false, dimensions));
     }
+    static void setSmokeControls(Minecraft mc, boolean autoJump) { mc.options.autoJump = autoJump; }
+    static void setSmokeFov(Minecraft mc, int fov) { mc.options.fov = fov; }
+    static boolean smokeSettingsApplied(Minecraft mc) {
+        return mc.options.fov == 79 && mc.options.autoJump;
+    }
     static void toggleVideoFullscreen(Minecraft mc) {
         var video = new VideoSettingsScreen(null, mc.options);
         mc.setScreen(video);

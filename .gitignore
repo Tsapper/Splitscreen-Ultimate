@@ -21,10 +21,13 @@ Thumbs.db
 /Splitscreen Ultimate/minecraft/
 /Splitscreen Ultimate/player[1-4]/
 /Splitscreen Ultimate/profiles.json
+/Splitscreen Ultimate/profiles/
 /Splitscreen Ultimate/profiles.json.*.tmp
 /Splitscreen Ultimate/instances.json
 /Splitscreen Ultimate/instances.json.*.tmp
 /Splitscreen Ultimate/launcher-logs/
+/splitscreen_ultimate/common/logs/
+/splitscreen_ultimate/versions/1.16.1/fabric/logs/
 *.log
 hs_err_pid*
 replay_pid*

@@ -21,10 +21,10 @@
     "splitscreen_ultimate.mixins.json"
   ],
   "custom": {
-    "splitscreen:ipc_protocol": 4
+    "splitscreen:ipc_protocol": 5
   },
   "depends": {
-    "simple_controller_support": ">=1.1.0 <2.0.0",
+    "simple_controller_support": ">=1.2.0 <2.0.0",
     "fabricloader": ">=${loader}",
     "minecraft": "=${minecraft}",
     "java": ">=${java}",

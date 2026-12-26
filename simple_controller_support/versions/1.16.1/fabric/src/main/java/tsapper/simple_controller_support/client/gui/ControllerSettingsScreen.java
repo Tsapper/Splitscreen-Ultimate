@@ -46,13 +46,20 @@ public class ControllerSettingsScreen extends OptionsSubScreen {
         }));
         widgets.add(new SettingSlider(text("combo_timeout"), 0.5, 5, 0.25, () -> c.comboTimeout,
                 v -> c.comboTimeout = (float)v, v -> text("seconds", String.format("%.2f", v))));
-        widgets.add(new Button(0, 0, 150, 20, controllerName(c.preferredController), b -> {
-            List<Integer> choices = new ArrayList<>();
-            choices.add(-1);
-            for (Controller controller : ControllerInputHandler.manager().controllers()) choices.add(controller.joystickId());
-            c.preferredController = choices.get((choices.indexOf(c.preferredController) + 1) % choices.size());
-            b.setMessage(controllerName(c.preferredController));
-        }));
+        if (ControllerConfig.customFile()) {
+            var options = Minecraft.getInstance().options;
+            widgets.add(net.minecraft.client.Option.AUTO_JUMP.createButton(options, 0, 0, 150));
+            widgets.add(net.minecraft.client.Option.TOGGLE_CROUCH.createButton(options, 0, 0, 150));
+            widgets.add(net.minecraft.client.Option.TOGGLE_SPRINT.createButton(options, 0, 0, 150));
+        } else {
+            widgets.add(new Button(0, 0, 150, 20, controllerName(c.preferredController), b -> {
+                List<Integer> choices = new ArrayList<>();
+                choices.add(-1);
+                for (Controller controller : ControllerInputHandler.manager().controllers()) choices.add(controller.joystickId());
+                c.preferredController = choices.get((choices.indexOf(c.preferredController) + 1) % choices.size());
+                b.setMessage(controllerName(c.preferredController));
+            }));
+        }
         widgets.add(new Button(0, 0, 150, 20, text("reset"), b -> {
             c.resetSettings();
             minecraft.setScreen(new ControllerSettingsScreen(lastScreen));

@@ -98,11 +98,16 @@ public sealed class Launcher
     public async Task<Process> Launch(PlayerInstance instance, PreparedLaunch prepared, string session, int port, CancellationToken cancellation)
     {
         string gameDir = prepared.GameDirectory;
-        string playerName = instance.Profile?.Name ?? throw new InvalidOperationException("Choose a profile before launching Minecraft.");
+        var profile = instance.Profile ?? throw new InvalidOperationException("Choose a profile before launching Minecraft.");
+        string settings = Path.Combine(Smoke ? InstanceDirectory : DataDirectory, "profiles", profile.Id.ToString("N"));
+        Directory.CreateDirectory(settings);
         var launcher = new MinecraftLauncher(Paths(gameDir));
         var properties = new[] { $"-Dsplitscreen.session={session}", $"-Dsplitscreen.instance={instance.Id}",
             $"-Dsplitscreen.slot={instance.Slot}", $"-Dsplitscreen.role={(instance.Slot == 1 ? "main" : "guest")}",
-            $"-Dsplitscreen.port={port}", $"-Dsplitscreen.token={instance.Token}", $"-Dsplitscreen.controller={instance.Route}" };
+            $"-Dsplitscreen.port={port}", $"-Dsplitscreen.token={instance.Token}", $"-Dsplitscreen.controller={instance.Route}",
+            $"-Dsplitscreen.profileDirectory={settings}",
+            $"-Dsimple_controller_support.configFile={Path.Combine(settings, "controller.json")}",
+            $"-Dsimple_controller_support.controllerOnly={instance.Slot > 1}" };
         if (Smoke) {
             properties = properties.Append("-Dsplitscreen.smoke=true").ToArray();
             if (prepared.Configuration.Pack != null) properties = properties.Append("-Dsplitscreen.smoke.pack=true").ToArray();
@@ -115,7 +120,7 @@ public sealed class Launcher
         {
             cancellation.ThrowIfCancellationRequested();
             process = await launcher.CreateProcessAsync(prepared.VersionId, new MLaunchOption {
-                Session = MSession.CreateOfflineSession(playerName), MaximumRamMb = prepared.Configuration.MaximumRamMb,
+                Session = MSession.CreateOfflineSession(profile.Name), MaximumRamMb = prepared.Configuration.MaximumRamMb,
                 ScreenWidth = 960, ScreenHeight = 540, FullScreen = false,
                 ExtraJvmArguments = properties.Select(p => new MArgument(p))
             });

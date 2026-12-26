@@ -24,7 +24,7 @@ public final class IpcClient implements AutoCloseable {
                 connection.setTcpNoDelay(true);
                 var writer = new BufferedWriter(new OutputStreamWriter(connection.getOutputStream(), StandardCharsets.UTF_8));
                 JsonObject hello = message("hello");
-                hello.addProperty("version", 4); hello.addProperty("session", config.session());
+                hello.addProperty("version", 5); hello.addProperty("session", config.session());
                 hello.addProperty("instance", config.instance()); hello.addProperty("token", config.token());
                 hello.addProperty("slot", config.slot()); hello.addProperty("hwnd", Long.toUnsignedString(hwnd));
                 writer.write(hello.toString()); writer.newLine(); writer.flush();

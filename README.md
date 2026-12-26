@@ -24,7 +24,7 @@ The installed launcher checks for updates each time it starts using NetSparkle. 
 
 Profiles, instance configurations, saves, mods and logs are stored under `%LOCALAPPDATA%\SplitscreenUltimateData`, separate from the application installation. This directory also survives uninstalling and reinstalling the application. Old first-party JARs replaced in an instance are retained in its `splitscreen-mod-backups` directory.
 
-If you previously ran the launcher from a source checkout, close both launchers and copy `profiles.json`, `instances.json`, `minecraft/` and `launcher-logs/` from the checkout's `Splitscreen Ultimate/` directory to `%LOCALAPPDATA%\SplitscreenUltimateData` before starting to use the installed launcher. Copy only files that exist, and use an empty destination to avoid overwriting existing installed data. The development launcher continues using its original checkout data.
+If you previously ran the launcher from a source checkout, close both launchers and copy `profiles.json`, `profiles/`, `instances.json`, `minecraft/` and `launcher-logs/` from the checkout's `Splitscreen Ultimate/` directory to `%LOCALAPPDATA%\SplitscreenUltimateData` before starting to use the installed launcher. Copy only files that exist, and use an empty destination to avoid overwriting existing installed data. The development launcher continues using its original checkout data.
 
 If you installed the earlier experimental Velopack setup, close it and run the new Inno Setup installer once. Both use the same data directory, so the new launcher can open the previous profiles and instances. You can remove the older Velopack application through Windows Settings before installing the new one.
 

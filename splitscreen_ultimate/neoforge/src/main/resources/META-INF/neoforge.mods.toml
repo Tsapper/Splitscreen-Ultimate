@@ -12,7 +12,7 @@ Client-side foundation for coordinating local splitscreen Minecraft instances.
 '''
 
 [modproperties.splitscreen_ultimate]
-ipc_protocol = 4
+ipc_protocol = 5
 
 [[dependencies.splitscreen_ultimate]]
 modId = "neoforge"
@@ -41,7 +41,7 @@ config = "splitscreen_ultimate.mixins.json"
 [[dependencies.splitscreen_ultimate]]
 modId = "simple_controller_support"
 type = "required"
-versionRange = "[1.1.0,2.0.0)"
+versionRange = "[1.2.0,2.0.0)"
 ordering = "AFTER"
 side = "CLIENT"
 

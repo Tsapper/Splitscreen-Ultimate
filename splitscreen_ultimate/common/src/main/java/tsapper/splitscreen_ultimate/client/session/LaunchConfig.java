@@ -6,6 +6,7 @@ public record LaunchConfig(String session, String instance, int slot, int port, 
     public boolean main() { return slot == 1; }
     public static boolean enabled() { return System.getProperty(PREFIX + "session") != null; }
     public static boolean guest() { return enabled() && !"main".equals(System.getProperty(PREFIX + "role")); }
+    public static java.nio.file.Path profileDirectory() { return java.nio.file.Path.of(required("profileDirectory")); }
     public static LaunchConfig read() {
         int slot = Integer.parseInt(required("slot"));
         int port = Integer.parseInt(required("port"));

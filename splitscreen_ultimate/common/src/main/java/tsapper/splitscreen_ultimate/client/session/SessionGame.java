@@ -34,6 +34,11 @@ final class SessionGame {
                         .registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET)
                         .getHolderOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.FLAT).value().createWorldDimensions(), new TitleScreen());
     }
+    static void setSmokeControls(Minecraft mc, boolean autoJump) { mc.options.autoJump().set(autoJump); }
+    static void setSmokeFov(Minecraft mc, int fov) { mc.options.fov().set(fov); }
+    static boolean smokeSettingsApplied(Minecraft mc) {
+        return mc.options.fov().get() == 79 && mc.options.autoJump().get();
+    }
     static void toggleVideoFullscreen(Minecraft mc) {
         var video = new net.minecraft.client.gui.screens.options.VideoSettingsScreen(null, mc, mc.options);
         mc.setScreen(video);

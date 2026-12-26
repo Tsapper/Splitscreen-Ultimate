@@ -19,12 +19,12 @@ See [../ARCHITECTURE.md](../ARCHITECTURE.md) for the full three-component design
 - Standalone selection uses `ControllerManager.pick(preferredController)` with normal fallback. API ASSIGNED mode selects only an observed connection UUID; DISABLED selects nothing. Neither external mode uses saved preference/fallback. Only an explicit `useStandaloneSelection()` restores it.
 - Splitscreen uses one Minecraft process per local player. The current single primary context per process fits that model; keep input state within `ControllerContext` rather than introducing shared player state.
 - The launcher identifies the main role and guest controller-routing ID through `splitscreen.*` JVM properties. The splitscreen mod parses them; this mod only exposes generic selection/input APIs. See `../PROTOTYPE.md`; keep launcher/session parsing out of this standalone mod.
-- Splitscreen Ultimate now depends on this mod through local Maven (1.1.0). Publish all artifacts with `./gradlew build publishToMavenLocal` before building the consumer. This mod never depends on Splitscreen Ultimate. Connection UUIDs and GLFW slots remain process-local; the splitscreen mod routes input samples instead of sharing physical-device identities.
+- Splitscreen Ultimate now depends on this mod through local Maven (1.2.0). Publish all artifacts with `./gradlew build publishToMavenLocal` before building the consumer. This mod never depends on Splitscreen Ultimate. Connection UUIDs and GLFW slots remain process-local; the splitscreen mod routes input samples instead of sharing physical-device identities.
 
 ## Commands
 
 - **Build the selected target:** `./gradlew build` (default 1.21.1). JARs land in `build/targets/<minecraft>/<loader>/libs`; the launcher uses the corresponding `runtime` directory.
-- **Publish integration artifacts:** `./gradlew publishToMavenLocal`; artifact IDs include the Minecraft version, e.g. `simple_controller_support-fabric-1.16.1`, with group `tsapper.simple_controller_support`, version 1.1.0.
+- **Publish integration artifacts:** `./gradlew publishToMavenLocal`; artifact IDs include the Minecraft version, e.g. `simple_controller_support-fabric-1.16.1`, with group `tsapper.simple_controller_support`, version 1.2.0.
 - **Run a dev client:** `./gradlew :fabric:runClient` or `./gradlew :neoforge:runClient`. Run directories are `fabric/run` and `neoforge/run`.
 - **API tests:** `./gradlew :common:test` for 1.21.1 and `./gradlew -PtargetMinecraft=1.16.1 :fabric:test` for the legacy target (also runs with `build`). JUnit tests cover standalone/strict/disabled resolution, stale connection/slot reuse, and snapshot immutability. Hardware input and handover releases still require runtime checks.
 - **Mixin checks:** compiling does not check mixin targets. A wrong target only fails at runtime because `defaultRequire` is 1. After changing a mixin, launch a client and search the log for `mixin` errors.
@@ -111,7 +111,7 @@ A GAMEPLAY action can be bound to a `Binding.Combo`: two D-pad presses in a row,
 
 ### Config and GUI
 
-- **Config file:** `ControllerConfig` is a plain Gson object saved at `config/simple_controller_support.json`. To add a setting, add a field with a default, then add a widget in `ControllerSettingsScreen`.
+- **Config file:** `ControllerConfig` atomically saves Gson settings and bindings to `config/simple_controller_support.json` or a custom startup path. See [API.md](API.md) for the startup properties and menu behavior. To add a setting, add a field with a default, then add a widget in `ControllerSettingsScreen`.
 - **Controls screen redirect:** `ControlsScreenRedirect` replaces an exact `ControlsScreen` instance with `ControllerControlsScreen`. It does this in `MinecraftMixin`, which modifies the `setScreen` argument.
 - **Opening the vanilla screen:** use `ControlsScreenRedirect.openVanilla()`. It allowlists that instance so returning from its sub-screens doesn't redirect again.
 - **Cursor rendering:** the cursor is drawn in Architectury's `ClientGuiEvent.RENDER_POST` at z=2000. Its shape is an ASCII pattern in `VirtualCursor`.

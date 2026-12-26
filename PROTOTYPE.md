@@ -24,8 +24,8 @@ dotnet run --project "Splitscreen Ultimate.csproj"
 The Gradle commands above default to Minecraft 1.21.1. To select 1.16.1, pass the quoted
 `'-PtargetMinecraft=1.16.1'` argument to both commands. Its Fabric-only build targets Java 17.
 Local Maven coordinates include the Minecraft version, e.g.
-`tsapper.simple_controller_support:simple_controller_support-fabric-1.16.1:1.1.0` and
-`tsapper.simple_controller_support:simple_controller_support-common-1.21.1:1.1.0`.
+`tsapper.simple_controller_support:simple_controller_support-fabric-1.16.1:1.2.0` and
+`tsapper.simple_controller_support:simple_controller_support-common-1.21.1:1.2.0`.
 Republish before rebuilding the consumer after controller API changes.
 
 The development launcher runs from this workspace or its build output. Plain instances stage both built
@@ -51,16 +51,33 @@ IDs, names and per-player memory limits (1024–16384 MB, in 512 MB steps). Crea
 does not launch Java or download Minecraft. Version 1 configurations retain the Minecraft
 1.21.1/Fabric 0.19.5 default when read. Version 2 also saves the selected loader and pack information.
 All guests inherit the prepared loader and game directory. Profiles are saved atomically in launcher `profiles.json` with
-stable IDs and names; a profile currently determines only the offline Minecraft username.
+stable IDs and names. Profile IDs select the controls directory and the name supplies the offline username.
 Names use 3–16 ASCII letters, digits, or underscores and must be unique regardless of capitalization.
 Unreadable profile data is reported without overwriting it. Profiles in starting/running/closing
 instances remain reserved; controller disconnection retains the profile. Rename/delete are deferred.
 The old launcher-level `player1`–`player4` directories were deleted once at the user's request.
-There is no startup migration or recurring deletion. Concurrent Minecraft options/log writes are
-an accepted prototype limitation. Other installed mods are retained; managed dependencies and
+Minecraft log writes remain concurrent. Other installed mods are retained. Managed dependencies and
 initial options are staged once before main startup, including `tutorialStep:none` to disable
 Minecraft's keyboard/mouse beginner tutorial for all local players. Launcher console logs are separate under
 `launcher-logs/<session>/player<slot>-<instance>.log`.
+
+### Profile controls and shared settings
+
+Player one has the full **Options** menu. For guests, **Options** opens **Controller Controls**
+directly and **Done** returns to the previous screen. All players can edit controller bindings,
+look and cursor speeds, deadzones, trigger thresholds, combo timing, auto-jump, sprint and sneak.
+Player one can also edit keyboard and mouse controls. The session assigns physical controllers.
+
+Profiles use `profiles/<id without hyphens>/controller.json` and `controls.json` beside
+`profiles.json`. The smoke fixture uses `minecraft/smoke/profiles/`. Each profile follows its
+player across slots and installations. On first use, the installation's controller config and
+vanilla controls supply initial values. Existing vanilla control entries in `options.txt` remain
+defaults for new profiles. Changes to personal controls go to the profile files.
+
+Player one saves shared Minecraft settings to the selected game's `options.txt`. Guests apply
+changes after Minecraft saves them, for example when closing Video Settings. Each guest retains
+its own controls and uses the launcher for fullscreen. Third-party mod configuration files have
+their own persistence rules.
 
 ## Importing a modpack
 
@@ -139,13 +156,21 @@ focus-loss pause menu; manual pause remains available.
 ## Integration contract
 
 The launcher supplies JVM properties `splitscreen.session`, `instance`, `slot` (1–4), `role`
-(`main` or `guest`), `port`, `token`, and `controller`. Session/instance IDs and tokens are
+(`main` or `guest`), `port`, `token`, `profileDirectory`, and `controller`. Session/instance IDs and tokens are
 per launch. `controller` is a session routing ID, not a physical-device or GLFW identifier.
 
-The launcher binds IPv4 loopback on an ephemeral port. Protocol version 4 uses UTF-8 JSON
+The launcher binds IPv4 loopback on an ephemeral port. Protocol version 5 uses UTF-8 JSON
 objects separated by newlines, with a 64 KiB line limit. Each client first sends `hello` with
 version/session/instance/slot/token and its Win32 `hwnd` as an unsigned decimal string. The
 launcher validates credentials and window ownership before `registered` and embedding.
+
+`splitscreen.profileDirectory` is the absolute directory for the selected profile.
+The launcher also passes `simple_controller_support.configFile` for its `controller.json` and
+`simple_controller_support.controllerOnly=true` for guests. Only the main client sends
+`optionsChanged`, after committing shared changes. The launcher increments a session-local
+`optionsRevision` and includes it in guest `optionsChanged` and `registered` messages. Guests
+coalesce revisions, read the latest committed file on the client thread after resource loading,
+and apply changed shared options before initial readiness or on the next available tick.
 
 The splitscreen mod also guards GLFW's process-local `GetActiveWindow` import. Cross-process
 window parenting shares input queues; bundled GLFW otherwise reads the active window's `GLFW`
@@ -219,8 +244,10 @@ changing saved user profiles. It starts guests after the first
 world is open, forces one guest timeout and retry, and toggles launcher fullscreen. It then
 disconnects a guest and presses A to launch a replacement in the same world. After the host
 closes the world, it checks that all four clients stay ready and opens the second world.
-The same guests must join automatically. It verifies controller input in every guest and
-checks both private and optional public listener bindings. The test saves are retained for inspection.
+The same guests must join automatically. It verifies controller input in every guest, opens
+guest Options and checks the return path, and confirms that the host's FOV change reaches
+guests while their personal auto-jump settings stay enabled. It checks both private and
+optional public listener bindings. The test saves are retained for inspection.
 It never opens an existing world. Look for `SPLITSCREEN_SMOKE PASS` in
 the main instance's console log under `minecraft/smoke/launcher-logs/<session>/player1-<instance>.log`.
 Session lifecycle diagnostics are in `prototype-session.log`; each smoke process has its own console
