@@ -31,7 +31,7 @@ foreach (int count in new[] { 1, 2, 3, 4 }) {
     }
 }
 var instance = new PlayerInstance { Slot = 2 };
-var hello = new JsonObject { ["type"] = "hello", ["version"] = 3, ["session"] = "session", ["instance"] = instance.Id, ["slot"] = 2, ["token"] = instance.Token };
+var hello = new JsonObject { ["type"] = "hello", ["version"] = SessionRules.ProtocolVersion, ["session"] = "session", ["instance"] = instance.Id, ["slot"] = 2, ["token"] = instance.Token };
 Check(SessionRules.Authenticates(hello, "session", instance), "Valid registration");
 hello["token"] = "wrong"; Check(!SessionRules.Authenticates(hello, "session", instance), "Reject wrong token");
 hello["token"] = instance.Token; hello["slot"] = 3;
@@ -40,6 +40,8 @@ hello["slot"] = 2; hello["version"] = 1;
 Check(!SessionRules.Authenticates(hello, "session", instance), "Reject unsupported protocol");
 hello["version"] = 2;
 Check(!SessionRules.Authenticates(hello, "session", instance), "Reject clients missing modal/profile protocol");
+hello["version"] = 3;
+Check(!SessionRules.Authenticates(hello, "session", instance), "Reject clients missing world reuse protocol");
 Check(!SessionRules.IsCurrentWorld(1, 2, true), "Reject old-world readiness");
 Check(!SessionRules.IsCurrentWorld(2, 2, false), "Reject readiness after world closes");
 Check(SessionRules.IsCurrentWorld(2, 2, true), "Accept current readiness");
@@ -58,8 +60,13 @@ Check(!join.Report(firstAttempt, GuestPhase.Failed), "Ignore failure from a supe
 Check(join.Report(join.Attempt, GuestPhase.Loading), "Show tile again on retry");
 Check(join.Report(join.Attempt, GuestPhase.InWorld) && join.WantsTile, "Keep tile when gameplay starts");
 Check(!join.Report(join.Attempt, GuestPhase.Failed), "A playing guest cannot return to join retry");
+long previousWorld = join.Attempt;
+Check(join.Report(previousWorld, GuestPhase.Leaving) && !join.WantsTile && !join.Begin(), "Hide a departing guest while the host confirms the departure");
 join.Reset();
 Check(!join.WantsTile && !join.Report(join.Attempt, GuestPhase.Loading), "World exit hides tile and cancels the attempt");
+Check(join.ClientReady && join.Begin() && join.Attempt > previousWorld, "Reuse the ready guest with a new attempt");
+Check(!join.Report(previousWorld, GuestPhase.Leaving) && !join.Report(previousWorld, GuestPhase.Loading), "Reject late reports from the old world");
+Check(join.Report(join.Attempt, GuestPhase.Loading) && join.Report(join.Attempt, GuestPhase.InWorld), "Show the reused guest in the next world");
 
 var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

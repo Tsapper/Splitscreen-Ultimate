@@ -72,8 +72,8 @@ public partial class MainWindow
                     sender.HostWorldReady = worldPort > 0;
                     sender.Status = hostingError ?? (sender.WorldReady ? "In world" : "Ready — waiting for world");
                     foreach (var other in instances.Values.Where(i => i.Slot > 1).ToArray()) {
-                        if (endingWorld) CloseGuest(other);
-                        else Connect(other);
+                        if (endingWorld) LeaveWorld(other);
+                        Connect(other);
                     }
                     LayoutWindows(); BroadcastStatus(); break;
                 case "clientReady" when sender.Slot > 1:
@@ -99,10 +99,18 @@ public partial class MainWindow
                     Record($"Player {sender.Slot} join failed in generation {generation}, attempt {sender.Join.Attempt}: {sender.Status}");
                     Hide(sender); LayoutWindows(); BroadcastStatus(); break;
                 case "guestLeft" when sender.Slot > 1:
-                    if (!sender.WorldReady || !CurrentWorld(message) ||
-                        message["attempt"]!.GetValue<long>() != sender.Join.Attempt) break;
-                    Record($"Player {sender.Slot} left generation {generation}: {message["error"]?.GetValue<string>()}");
-                    CloseGuest(sender);
+                    if (!ReportJoin(sender, message, GuestPhase.Leaving)) break;
+                    // The server can disconnect guests before the host's world event reaches us.
+                    Hide(sender);
+                    message["slot"] = sender.Slot;
+                    instances[1].Peer?.Send(message);
+                    LayoutWindows(); BroadcastStatus();
+                    break;
+                case "guestLeft" when sender.Slot == 1:
+                    if (!CurrentWorld(message) || !instances.TryGetValue(message["slot"]!.GetValue<int>(), out var departed) ||
+                        departed.Join.Phase != GuestPhase.Leaving || message["attempt"]!.GetValue<long>() != departed.Join.Attempt) break;
+                    Record($"Player {departed.Slot} left generation {generation}: {message["error"]?.GetValue<string>()}");
+                    CloseGuest(departed);
                     LayoutWindows(); BroadcastStatus(); break;
                 case "controllerStatus" when sender.Slot == 1:
                     if (instances.TryGetValue(message["slot"]!.GetValue<int>(), out var owner)) {
@@ -183,6 +191,20 @@ public partial class MainWindow
         }
         guest.Peer.Send(connect);
         Record($"Player {guest.Slot} connecting to generation {generation}, attempt {guest.Join.Attempt}");
+    }
+    private void LeaveWorld(PlayerInstance guest)
+    {
+        if (guest.ClosingSince != null) return;
+        if (guest.Process == null && guest.Startup == null) {
+            CloseGuest(guest);
+            return;
+        }
+        if (!guest.Join.ClientReady) return;
+        guest.Join.Reset();
+        guest.Status = "Ready — waiting for world";
+        guest.WindowError = null;
+        Hide(guest);
+        guest.Peer?.Send(AttemptMessage("leaveWorld", guest));
     }
     private void CloseGuest(PlayerInstance guest)
     {

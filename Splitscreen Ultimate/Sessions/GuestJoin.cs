@@ -1,6 +1,6 @@
 namespace Splitscreen_Ultimate.Sessions;
 
-public enum GuestPhase { Waiting, Connecting, Loading, InWorld, Failed }
+public enum GuestPhase { Waiting, Connecting, Loading, InWorld, Failed, Leaving }
 
 public sealed class GuestJoin
 {
@@ -25,6 +25,7 @@ public sealed class GuestJoin
         bool valid = (Phase, next) switch {
             (GuestPhase.Connecting, GuestPhase.Loading or GuestPhase.Failed) => true,
             (GuestPhase.Loading, GuestPhase.InWorld or GuestPhase.Failed) => true,
+            (GuestPhase.InWorld, GuestPhase.Leaving) => true,
             _ => false
         };
         if (valid) Phase = next;

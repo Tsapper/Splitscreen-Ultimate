@@ -6,7 +6,7 @@ namespace Splitscreen_Ultimate.Sessions;
 
 public static class SessionRules
 {
-    public const int ProtocolVersion = 3;
+    public const int ProtocolVersion = 4;
     public static bool MatchesProfileAcknowledgment(PlayerInstance instance, JsonObject message) =>
         instance.Slot > 1 && instance.Process == null && instance.ClosingSince == null && instance.ProfileAccepted is { Task.IsCompleted: false } &&
         message["slot"]?.GetValue<int>() == instance.Slot && message["request"]?.GetValue<string>() == instance.Request &&

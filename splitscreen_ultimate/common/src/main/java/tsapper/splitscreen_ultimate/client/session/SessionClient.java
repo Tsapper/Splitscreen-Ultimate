@@ -252,6 +252,18 @@ public final class SessionClient {
                     lines.add(0, SessionGame.text("splitscreen_ultimate.counts", launched, ready, inWorld).getString());
                     statusLines = List.copyOf(lines);
                 }
+                case "guestLeft" -> {
+                    // Confirm an independent departure only while we still host this generation.
+                    if (config.main() && world != null && message.get("generation").getAsLong() == generation)
+                        ipc.send(message);
+                }
+                case "leaveWorld" -> {
+                    if (config.main() || message.get("generation").getAsLong() <= generation
+                            || message.get("attempt").getAsLong() != attempt) break;
+                    generation = message.get("generation").getAsLong();
+                    error = "";
+                    if (connector != null || guestLeaving) leaveGuest();
+                }
                 case "connect" -> {
                     if (config.main() || !clientReady || guestLeaving) break;
                     long next = message.get("generation").getAsLong();
@@ -361,7 +373,7 @@ public final class SessionClient {
     }
 
     private void leaveGuest() {
-        joined = active = false;
+        joined = active = guestLeaving = false;
         joinParent = null;
         ControllerSupport.disable();
         external.clear();
@@ -414,7 +426,6 @@ public final class SessionClient {
         } catch (java.io.IOException e) { throw new IllegalStateException(e); }
     }
     boolean hasGuest(int slot) { return players.get(slot) != null; }
-    boolean hasGuests() { return players.all().size() > 1; }
     void smokeDisconnectGuest(int slot) {
         var message = IpcClient.message("smokeDisconnect");
         message.addProperty("slot", slot);

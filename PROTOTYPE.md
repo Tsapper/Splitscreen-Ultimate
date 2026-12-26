@@ -106,9 +106,10 @@ Minecraft's keyboard/mouse beginner tutorial for all local players. Launcher con
   focus. Notifications are queued and temporarily hidden while launcher menus are open.
 - Two players use top/bottom halves. With three, player one takes the top half and guests take
   the bottom quarters. Four use a 2×2 grid.
-- A guest who disconnects from the world closes their Minecraft instance. When player one
-  leaves the world, all guest instances close. Once a guest closes, press A on their controller
-  to start a fresh instance. A failed initial join hides the tile and shows the reason in the
+- When player one leaves a world, guest windows hide and the main window fills the launcher.
+  Guests keep their profiles and controller assignments and automatically join the next world
+  in the same Minecraft processes. A guest who disconnects independently closes their instance.
+  Press A on their controller to start a fresh instance. A failed join hides the tile and shows the reason in the
   launcher. Use **Retry guests** on the failure notification while the host world stays open.
 - Use F11 in the launcher, **Toggle launcher fullscreen** in Minecraft's video
   settings, or Minecraft's fullscreen shortcut. Each game stays fitted to its own tile.
@@ -141,7 +142,7 @@ The launcher supplies JVM properties `splitscreen.session`, `instance`, `slot` (
 (`main` or `guest`), `port`, `token`, and `controller`. Session/instance IDs and tokens are
 per launch. `controller` is a session routing ID, not a physical-device or GLFW identifier.
 
-The launcher binds IPv4 loopback on an ephemeral port. Protocol version 3 uses UTF-8 JSON
+The launcher binds IPv4 loopback on an ephemeral port. Protocol version 4 uses UTF-8 JSON
 objects separated by newlines, with a 64 KiB line limit. Each client first sends `hello` with
 version/session/instance/slot/token and its Win32 `hwnd` as an unsigned decimal string. The
 launcher validates credentials and window ownership before `registered` and embedding.
@@ -174,8 +175,15 @@ for the current `world` once a guest is ready. Each connect also has a per-guest
 `attempt` ID. The guest echoes the generation and attempt in `worldLoading`, `worldReady`,
 `joinFailed`, and `guestLeft`. The launcher shows the tile on `worldLoading` and enables
 controller input via `activate` only after `worldReady` and verified embedding.
-`joinFailed` permits an in-world retry. When an active guest reports `guestLeft`, or the
-host closes its world, the launcher sends `shutdown` to the affected guests and waits for exit.
+`joinFailed` permits an in-world retry. When the host ends a world, the launcher hides each
+ready guest, resets its join state and sends `leaveWorld` with the new generation and previous
+attempt. Guests release input, cancel any pending connection and disconnect to a waiting screen.
+Startup continues for guests already launching. Unstarted profile selections are canceled.
+The next active world triggers a new `connect` for each ready guest.
+On `guestLeft`, the launcher hides the tile and forwards the report with the slot to the main
+client. The main client confirms it only while still hosting that generation. The launcher
+sends `shutdown` on confirmation for the current attempt. This handles guest disconnects
+that arrive before the host's world exit event.
 `input` from the main mod includes slot, route, sequence, generation, epoch, and a `sample` containing
 enum-named axes and held buttons. The launcher forwards it only to the active guest and adds
 the current attempt. `toggleFullscreen` changes the launcher window state.
@@ -208,8 +216,8 @@ The fixture creates two uniquely named `splitscreen-smoke-*` worlds under the se
 changing saved user profiles. It starts guests after the first
 world is open, forces one guest timeout and retry, and toggles launcher fullscreen. It then
 disconnects a guest and presses A to launch a replacement in the same world. After the host
-closes the world, it waits for all guests to exit and presses A to join the second world with
-fresh guest processes. It verifies controller input in every guest and
+closes the world, it checks that all four clients stay ready and opens the second world.
+The same guests must join automatically. It verifies controller input in every guest and
 checks both private and optional public listener bindings. The test saves are retained for inspection.
 It never opens an existing world. Look for `SPLITSCREEN_SMOKE PASS` in
 the main instance's console log under `minecraft/smoke/launcher-logs/<session>/player1-<instance>.log`.

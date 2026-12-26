@@ -32,7 +32,7 @@ final class PrototypeSmoke {
         for (int i = 0; i < pads.size(); i++) {
             boolean claimMain = phase == Phase.CLAIM_MAIN && i == 0 && tick == 20;
             // Wait for the previous guest to join and retry if its profile gate was still closing.
-            boolean lateJoin = phase == Phase.PLAY && i > 0 && i == inWorld &&
+            boolean lateJoin = worlds == 1 && phase == Phase.PLAY && i > 0 && i == inWorld &&
                     tick % 40 == 20 && !session.hasGuest(i + 1);
             boolean rejoin = phase == Phase.REJOIN_GUEST && i == 1 && tick % 40 == 10 && !session.hasGuest(2);
             boolean gameplay = phase == Phase.PLAY && stable > 0 && stable % 40 >= 30;
@@ -42,10 +42,10 @@ final class PrototypeSmoke {
         if (phase == Phase.CLAIM_MAIN && tick == 80) {
             phase = Phase.WAIT_FOR_WORLD;
             createWorld();
-        } else if (phase == Phase.WAIT_FOR_WORLD && inWorld == 1) {
+        } else if (phase == Phase.WAIT_FOR_WORLD && inWorld > 0) {
             phase = Phase.PLAY;
             tick = 0;
-            SplitscreenUltimateMod.LOGGER.info("SPLITSCREEN_SMOKE: host world active, now launching guests");
+            SplitscreenUltimateMod.LOGGER.info("SPLITSCREEN_SMOKE: host world {} active", worlds);
         } else if (phase == Phase.PLAY && players == 2 && inWorld == 2 && observedInput == 1) {
             SplitscreenUltimateMod.LOGGER.info("SPLITSCREEN_MODPACK_SMOKE PASS: guest joined the private world and received controller input");
             mc.stop(); phase = Phase.DONE;
@@ -77,11 +77,16 @@ final class PrototypeSmoke {
             phase = Phase.PLAY;
             tick = 100;
             SplitscreenUltimateMod.LOGGER.info("SPLITSCREEN_SMOKE: guest quit and rejoined the same world by pressing A");
-        } else if (phase == Phase.WAIT_FOR_WORLD_EXIT && !session.hasGuests() && inWorld == 0 && tick > 60
+        } else if (phase == Phase.WAIT_FOR_WORLD_EXIT && inWorld == 0 && tick > 60
                 && mc.level == null && mc.getSingleplayerServer() == null) {
+            if (ready != players) {
+                SplitscreenUltimateMod.LOGGER.error("SPLITSCREEN_SMOKE FAIL: expected {} ready clients after world exit, got {}", players, ready);
+                mc.stop(); phase = Phase.DONE;
+                return;
+            }
             if (worlds == 1) { phase = Phase.WAIT_FOR_WORLD; createWorld(); }
             else {
-                SplitscreenUltimateMod.LOGGER.info("SPLITSCREEN_SMOKE PASS: guest shutdown and fresh launches by pressing A in the same and next worlds");
+                SplitscreenUltimateMod.LOGGER.info("SPLITSCREEN_SMOKE PASS: independent guest replacement and automatic rejoin with the same guests across worlds");
                 mc.stop(); phase = Phase.DONE;
             }
         }
