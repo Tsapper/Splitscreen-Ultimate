@@ -1,9 +1,7 @@
 package tsapper.splitscreen_ultimate.client.session;
 
 import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
-import tsapper.splitscreen_ultimate.SplitscreenUltimateMod;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.StringReader;
@@ -13,35 +11,27 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
+import java.util.function.Consumer;
 
 import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;
 import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
 
 /** Retain Minecraft's own option encodings, including loader-specific key bindings. */
 public final class ProfileOptions {
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final Set<String> CONTROLS = Set.of("autoJump", "toggleCrouch", "toggleSprint", "operatorItemsTab",
-            "mouseSensitivity", "invertYMouse", "mouseWheelSensitivity", "discrete_mouse_scroll", "rawMouseInput", "touchscreen");
-    private static final Set<String> LOCAL = Set.of("fullscreen", "fullscreenResolution", "overrideWidth", "overrideHeight",
-            "lastServer", "tutorialStep", "onboardAccessibility", "joinedFirstServer", "hideBundleTutorial");
+    private static final Set<String> SYNCED = Set.of("biomeBlendRadius", "graphicsMode", "renderDistance",
+            "simulationDistance", "maxFps", "enableVsync", "mipmapLevels");
 
-    private final Path shared;
-    private final Path controls;
+    private final Path installation;
+    private final Path profile;
     private final boolean guest;
-    private final Map<String, String> defaults = new LinkedHashMap<>();
-    private final Map<String, String> personal = new LinkedHashMap<>();
-    private Map<String, String> previous = Map.of();
-    private Map<String, String> changes;
+    private final Map<String, String> saved = new LinkedHashMap<>();
+    private Map<String, String> incoming;
     private boolean writable = true;
 
-    public ProfileOptions(Path shared, Path directory, boolean guest) {
-        this.shared = shared;
-        this.controls = directory.resolve("controls.json");
+    public ProfileOptions(Path installation, Path directory, boolean guest) {
+        this.installation = installation;
+        this.profile = directory.resolve("options.txt");
         this.guest = guest;
-    }
-
-    private static boolean personal(String key) {
-        return key.startsWith("key_") || CONTROLS.contains(key);
     }
 
     private static Map<String, String> read(Path file) throws IOException {
@@ -60,61 +50,66 @@ public final class ProfileOptions {
     }
 
     public BufferedReader reader() throws IOException {
-        if (changes != null) return new BufferedReader(new StringReader(encode(changes)));
-        var values = read(shared);
-        // Keep the installation's original bindings as defaults for new profiles.
-        values.forEach((key, value) -> {
-            if (personal(key)) defaults.putIfAbsent(key, value);
-        });
+        if (incoming != null) return new BufferedReader(new StringReader(encode(incoming)));
+        try {
+            var values = Files.notExists(profile) ? initialValues() : read(profile);
+            saved.clear();
+            saved.putAll(values);
+            // The launcher owns the window and disables vanilla onboarding prompts.
+            values.put("fullscreen", "false");
+            values.put("tutorialStep", "none");
+            values.put("onboardAccessibility", "false");
+            return new BufferedReader(new StringReader(encode(values)));
+        } catch (IOException | RuntimeException e) {
+            writable = false;
+            throw new IOException("Cannot read profile settings " + profile, e);
+        }
+    }
+
+    private Map<String, String> initialValues() throws IOException {
+        var values = Files.notExists(installation) ? new LinkedHashMap<String, String>() : read(installation);
+        Path controls = profile.resolveSibling("controls.json");
         if (Files.exists(controls)) {
             try (var reader = Files.newBufferedReader(controls)) {
-                var json = GSON.fromJson(reader, JsonObject.class);
-                var loaded = new LinkedHashMap<String, String>();
+                var json = new Gson().fromJson(reader, JsonObject.class);
                 for (var entry : json.entrySet()) {
                     String key = entry.getKey();
                     String value = entry.getValue().getAsString();
-                    if (!personal(key) || key.contains(":") || key.contains("\n") || key.contains("\r")
+                    if (key.contains(":") || key.contains("\n") || key.contains("\r")
                             || value.contains("\n") || value.contains("\r")) throw new IOException("Invalid control entry");
-                    loaded.put(key, value);
+                    values.put(key, value);
                 }
-                personal.clear();
-                personal.putAll(loaded);
-            } catch (IOException | RuntimeException e) {
-                writable = false;
-                SplitscreenUltimateMod.LOGGER.error("Cannot read {}", controls, e);
             }
         }
-        values.putAll(personal);
-        previous = synchronizedValues(values);
-        return new BufferedReader(new StringReader(encode(values)));
+        if (Boolean.getBoolean("splitscreen.smoke")) {
+            values.put("renderDistance", "4");
+            values.put("simulationDistance", "5");
+            values.put("maxFps", "30");
+        }
+        return values;
     }
 
-    private static Map<String, String> synchronizedValues(Map<String, String> values) {
-        var result = new LinkedHashMap<>(values);
-        result.keySet().removeIf(key -> personal(key) || LOCAL.contains(key));
-        return result;
-    }
-
-    /** Vanilla writes to a private file. Only a complete serialization can replace either destination. */
-    public boolean commit(Path serialized) throws IOException {
+    /** Compare against the main player's own previous save, even if a guest has overridden a value. */
+    public Map<String, String> commit(Path serialized) throws IOException {
         var values = read(serialized);
         if (!values.containsKey("version") || !values.containsKey("autoJump") || !values.containsKey("renderDistance"))
             throw new IOException("Incomplete Minecraft options");
-        var next = new LinkedHashMap<>(personal);
-        values.forEach((key, value) -> {
-            if (personal(key)) next.put(key, value);
-        });
-        if (writable && (!next.equals(personal) || Files.notExists(controls))) {
-            replace(controls, GSON.toJson(next));
-            personal.putAll(next);
+        var changed = new LinkedHashMap<String, String>();
+        if (!guest) {
+            for (String key : SYNCED) {
+                String value = values.get(key);
+                if (value != null && saved.containsKey(key) && !value.equals(saved.get(key))) changed.put(key, value);
+            }
         }
-        if (guest) return false;
-        values.keySet().removeIf(ProfileOptions::personal);
-        values.putAll(defaults);
-        replace(shared, encode(values) + "\n");
-        var current = synchronizedValues(values);
-        boolean changed = !current.equals(previous);
-        previous = current;
+        // Keep bindings for mods absent from this installation.
+        saved.forEach((key, value) -> {
+            if (key.startsWith("key_")) values.putIfAbsent(key, value);
+        });
+        if (writable && (!values.equals(saved) || Files.notExists(profile))) {
+            replace(profile, encode(values) + "\n");
+            saved.clear();
+            saved.putAll(values);
+        }
         return changed;
     }
 
@@ -128,20 +123,19 @@ public final class ProfileOptions {
         }
     }
 
-    /** Feed only changed shared fields to vanilla's decoder, retaining its version and callbacks. */
-    public void refresh(Runnable load, java.util.function.Consumer<Set<String>> effects) throws IOException {
-        var current = synchronizedValues(read(shared));
-        changes = new LinkedHashMap<>(current);
-        changes.entrySet().removeIf(entry -> entry.getValue().equals(previous.get(entry.getKey())));
+    /** Feed just the changed fields to Minecraft's decoder without reloading other settings. */
+    public void refresh(Map<String, String> changes, Runnable load, Consumer<Set<String>> effects) {
+        if (!guest) return;
+        var fields = new LinkedHashMap<>(changes);
+        fields.keySet().retainAll(SYNCED);
+        if (fields.isEmpty()) return;
+        incoming = new LinkedHashMap<>(fields);
+        if (saved.containsKey("version")) incoming.put("version", saved.get("version"));
         try {
-            if (!changes.isEmpty()) {
-                if (current.containsKey("version")) changes.put("version", current.get("version"));
-                load.run();
-                effects.accept(changes.keySet());
-            }
-            previous = current;
+            load.run();
         } finally {
-            changes = null;
+            incoming = null;
         }
+        effects.accept(fields.keySet());
     }
 }

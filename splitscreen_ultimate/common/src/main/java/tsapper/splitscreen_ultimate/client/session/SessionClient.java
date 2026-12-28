@@ -22,7 +22,7 @@ public final class SessionClient {
     private ExternalController external;
     private IntegratedServer world;
     private long generation, attempt, sequence, lastSequence = -1, connectingSince;
-    private long optionsRevision, appliedOptionsRevision = -1;
+    private final Map<String, String> pendingOptions = new LinkedHashMap<>();
     private boolean registered, clientReady, joined, active, shutdown;
     private boolean guestLeaving, smokeTimeout;
     private ConnectScreen connector;
@@ -108,20 +108,17 @@ public final class SessionClient {
     }
 
     private void tickGuest() {
-        if (appliedOptionsRevision < optionsRevision && SessionGame.ready(mc)) {
-            try {
-                ((ProfileOptionsAccess) mc.options).su$refreshOptions();
-                appliedOptionsRevision = optionsRevision;
-            } catch (java.io.IOException e) {
-                SplitscreenUltimateMod.LOGGER.error("Cannot read shared settings", e);
-                return;
-            }
-        }
-        if (!clientReady && SessionGame.ready(mc)) {
-            if (Boolean.getBoolean("splitscreen.smoke") && !Boolean.getBoolean("splitscreen.smoke.pack"))
+        if (SessionGame.ready(mc)) {
+            if (!clientReady && Boolean.getBoolean("splitscreen.smoke") && !Boolean.getBoolean("splitscreen.smoke.pack"))
                 PrototypeSmoke.checkGuestMenu(mc);
-            clientReady = true;
-            ipc.send(IpcClient.message("clientReady"));
+            if (!pendingOptions.isEmpty()) {
+                ((ProfileOptionsAccess) mc.options).su$refreshOptions(pendingOptions);
+                pendingOptions.clear();
+            }
+            if (!clientReady) {
+                clientReady = true;
+                ipc.send(IpcClient.message("clientReady"));
+            }
         }
         if (connector == null || guestLeaving) return;
         var connection = ((ConnectScreenAccessor) connector).su$connection();
@@ -148,9 +145,9 @@ public final class SessionClient {
             if (Boolean.getBoolean("splitscreen.smoke") && active && frame.controllerInputActive() && observedAttempt != attempt
                     && frame.controllers().stream().anyMatch(c -> c.info().connectionId().equals(external.connectionId())
                     && c.down().contains(ControllerButton.A))) {
+                if (!Boolean.getBoolean("splitscreen.smoke.pack") && !SessionGame.smokeSettingsApplied(mc)) return;
                 observedAttempt = attempt;
                 var observed = attemptMessage("inputObserved");
-                observed.addProperty("settingsApplied", SessionGame.smokeSettingsApplied(mc));
                 ipc.send(observed);
             }
             return;
@@ -231,16 +228,16 @@ public final class SessionClient {
                     reply.addProperty("slot", slot); reply.addProperty("request", request); reply.addProperty("profileId", id); ipc.send(reply);
                 }
                 case "registered" -> {
-                    registered = true;
-                    optionsRevision = message.get("optionsRevision").getAsLong();
+                    // Establish the local baseline before publishing any changes.
                     mc.options.save();
+                    registered = true;
+                    if (!config.main()) queueOptions(message);
                 }
                 case "optionsChanged" -> {
-                    if (!config.main()) optionsRevision = Math.max(optionsRevision, message.get("optionsRevision").getAsLong());
+                    if (!config.main()) queueOptions(message);
                 }
                 case "inputObserved" -> {
-                    if (smoke != null && message.get("generation").getAsLong() == generation
-                            && (Boolean.getBoolean("splitscreen.smoke.pack") || message.get("settingsApplied").getAsBoolean()))
+                    if (smoke != null && message.get("generation").getAsLong() == generation)
                         observedInput.add(message.get("slot").getAsInt());
                 }
                 case "shutdown" -> {
@@ -475,7 +472,14 @@ public final class SessionClient {
         if (registered) ipc.send(IpcClient.message("retry"));
     }
     public void toggleFullscreen() { if (registered) ipc.send(IpcClient.message("toggleFullscreen")); }
-    public void optionsChanged() {
-        if (registered && config.main()) ipc.send(IpcClient.message("optionsChanged"));
+    private void queueOptions(JsonObject message) {
+        message.getAsJsonObject("options").entrySet().forEach(entry ->
+                pendingOptions.put(entry.getKey(), entry.getValue().getAsString()));
+    }
+    public void optionsChanged(Map<String, String> changes) {
+        if (!registered || !config.main()) return;
+        var message = IpcClient.message("optionsChanged");
+        message.add("options", IpcClient.GSON.toJsonTree(changes));
+        ipc.send(message);
     }
 }

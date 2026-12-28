@@ -201,7 +201,7 @@ internal sealed class InstanceLibrary : MenuView
         panel.Children.Add(memoryLabel);
         panel.Children.Add(Button("Less memory", () => { memory = Math.Max(1024, memory - 512); MemoryText(); }));
         panel.Children.Add(Button("More memory", () => { memory = Math.Min(16384, memory + 512); MemoryText(); }));
-        panel.Children.Add(new TextBlock { Text = "Each instance has its own saves, mods, and settings. Local players share the selected instance.", TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new TextBlock { Text = "Local players share the selected instance’s worlds and mods. Each profile saves its own settings.", TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(error);
         var save = Button("Save", () => {
             try { selected = store.Save(configuration?.Id, name.Text ?? "", memory, target); ShowLibrary(); }

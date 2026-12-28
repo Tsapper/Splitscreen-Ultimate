@@ -9,7 +9,6 @@
     "VideoSettingsScreenMixin",
     "MinecraftSessionMixin",
     "OptionsMixin",
-    "OptionsScreenAccessor",
     "ConnectScreenAccessor",
     "DisconnectedScreenAccessor",
     "IntegratedServerMixin",

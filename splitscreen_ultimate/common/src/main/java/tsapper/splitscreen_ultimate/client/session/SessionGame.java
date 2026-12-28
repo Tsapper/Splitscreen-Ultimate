@@ -40,10 +40,15 @@ final class SessionGame {
                                 : net.minecraft.world.level.levelgen.presets.WorldPresets.FLAT).value().createWorldDimensions(), new TitleScreen());
     }
     static float playerYaw(Minecraft mc) { return mc.player.getYRot(); }
-    static void setSmokeControls(Minecraft mc, boolean autoJump) { mc.options.autoJump().set(autoJump); }
-    static void setSmokeFov(Minecraft mc, int fov) { mc.options.fov().set(fov); }
+    static void setSmokeSettings(Minecraft mc, boolean guest, int fov, int fps) {
+        mc.options.autoJump().set(guest);
+        mc.options.fov().set(fov);
+        mc.options.framerateLimit().set(fps);
+        mc.options.toggleModelPart(net.minecraft.world.entity.player.PlayerModelPart.CAPE, !guest);
+    }
     static boolean smokeSettingsApplied(Minecraft mc) {
-        return mc.options.fov().get() == 79 && mc.options.autoJump().get();
+        return mc.options.framerateLimit().get() == 40 && mc.options.fov().get() == 82 && mc.options.autoJump().get()
+                && !mc.options.isModelPartEnabled(net.minecraft.world.entity.player.PlayerModelPart.CAPE);
     }
     static void toggleVideoFullscreen(Minecraft mc) {
         var video = new net.minecraft.client.gui.screens.options.VideoSettingsScreen(null, mc, mc.options);

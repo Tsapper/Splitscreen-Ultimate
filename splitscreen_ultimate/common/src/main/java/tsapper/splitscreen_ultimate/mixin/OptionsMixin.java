@@ -24,6 +24,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.file.Path;
+import java.util.Map;
 
 @Mixin(Options.class)
 public abstract class OptionsMixin implements ProfileOptionsAccess {
@@ -32,10 +33,16 @@ public abstract class OptionsMixin implements ProfileOptionsAccess {
 
     @Inject(method = "getSoundSourceVolume", at = @At("HEAD"), cancellable = true)
     private void su$muteGuestMusic(SoundSource source, CallbackInfoReturnable<Float> cir) {
-        if (source == SoundSource.MUSIC && LaunchConfig.guest()) cir.setReturnValue(0.0F);
+        // 1.16.1 uses this getter when writing the player's actual volume to disk.
+        if (source == SoundSource.MUSIC && su$pending == null && LaunchConfig.guest()) cir.setReturnValue(0.0F);
     }
 
     // NeoForge delegates load() to load(boolean), which owns the file read.
+    @Redirect(method = "load*", at = @At(value = "INVOKE", target = "Ljava/io/File;exists()Z"))
+    private boolean su$hasOptions(File file) {
+        return LaunchConfig.enabled() || file.exists();
+    }
+
     @Redirect(method = "load*", at = @At(value = "INVOKE",
             target = "Lcom/google/common/io/Files;newReader(Ljava/io/File;Ljava/nio/charset/Charset;)Ljava/io/BufferedReader;"))
     private BufferedReader su$readOptions(File file, Charset charset) throws IOException {
@@ -58,7 +65,8 @@ public abstract class OptionsMixin implements ProfileOptionsAccess {
         Path pending = su$pending;
         su$pending = null;
         try {
-            if (su$profile.commit(pending) && SessionClient.INSTANCE != null) SessionClient.INSTANCE.optionsChanged();
+            var changed = su$profile.commit(pending);
+            if (!changed.isEmpty() && SessionClient.INSTANCE != null) SessionClient.INSTANCE.optionsChanged(changed);
         } catch (IOException e) {
             SplitscreenUltimateMod.LOGGER.error("Failed to save player settings", e);
         } finally {
@@ -70,8 +78,11 @@ public abstract class OptionsMixin implements ProfileOptionsAccess {
         }
     }
 
-    @Override public void su$refreshOptions() throws IOException {
+    @Override public void su$refreshOptions(Map<String, String> changes) {
         Options options = (Options)(Object)this;
-        su$profile.refresh(options::load, changed -> OptionEffects.apply(Minecraft.getInstance(), changed));
+        su$profile.refresh(changes, options::load, changed -> {
+            OptionEffects.apply(Minecraft.getInstance(), changed);
+            options.save();
+        });
     }
 }

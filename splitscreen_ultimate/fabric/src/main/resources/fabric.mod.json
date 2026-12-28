@@ -21,7 +21,7 @@
     "splitscreen_ultimate.mixins.json"
   ],
   "custom": {
-    "splitscreen:ipc_protocol": 5
+    "splitscreen:ipc_protocol": 6
   },
   "depends": {
     "simple_controller_support": ">=1.2.0 <2.0.0",

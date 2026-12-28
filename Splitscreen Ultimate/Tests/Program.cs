@@ -44,6 +44,8 @@ hello["version"] = 3;
 Check(!SessionRules.Authenticates(hello, "session", instance), "Reject clients missing world reuse protocol");
 hello["version"] = 4;
 Check(!SessionRules.Authenticates(hello, "session", instance), "Reject clients without profile settings synchronization");
+hello["version"] = 5;
+Check(!SessionRules.Authenticates(hello, "session", instance), "Reject clients using shared options files");
 Check(!SessionRules.IsCurrentWorld(1, 2, true), "Reject old-world readiness");
 Check(!SessionRules.IsCurrentWorld(2, 2, false), "Reject readiness after world closes");
 Check(SessionRules.IsCurrentWorld(2, 2, true), "Accept current readiness");

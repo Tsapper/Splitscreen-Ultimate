@@ -55,36 +55,37 @@ versions starting at 0.19.5. Click the button or press A to advance. Left and Ri
 while the button has focus. The launcher checks Fabric Meta for newer releases and offers the catalog
 versions offline. **Save** records the exact selection for launch.
 All guests inherit the prepared loader and game directory. Profiles are saved atomically in launcher `profiles.json` with
-stable IDs and names. Profile IDs select the controls directory and the name supplies the offline username.
+stable IDs and names. Profile IDs select the settings directory and the name supplies the offline username.
 Names use 3–16 ASCII letters, digits, or underscores and must be unique regardless of capitalization.
 Unreadable profile data is reported without overwriting it. Profiles in starting/running/closing
 instances remain reserved; controller disconnection retains the profile. Rename/delete are deferred.
 The old launcher-level `player1`–`player4` directories were deleted once at the user's request.
-Minecraft log writes remain concurrent. Other installed mods are retained. Managed dependencies and
-initial options are staged once before main startup, including `tutorialStep:none` to disable
-Minecraft's keyboard/mouse beginner tutorial for all local players. Launcher console logs are separate under
+Minecraft log writes remain concurrent. The launcher stages managed dependencies before main startup.
+Each client loads its own options with `tutorialStep:none` to disable Minecraft's keyboard and
+mouse beginner tutorial. Launcher console logs are separate under
 `launcher-logs/<session>/player<slot>-<instance>.log`.
 
-### Profile controls and shared settings
+### Profile settings and video synchronization
 
-Player one has the full **Options** menu. For guests, **Options** opens **Controller Controls**
-directly and **Done** returns to the previous screen. All players can edit controller bindings,
-look and cursor speeds, deadzones, trigger thresholds, combo timing, auto-jump, sprint and sneak.
-Player one can also edit keyboard and mouse controls. The session assigns physical controllers.
+Everyone has the full **Options** menu, including Video Settings and Skin Customization.
+**Controls** opens **Controller Controls** with access to keyboard and mouse bindings.
+Guests play with their assigned controllers. Fullscreen controls the launcher window.
 
-Profiles use `profiles/<id without hyphens>/controller.json` and `controls.json` beside
-`profiles.json`. The smoke fixture uses `minecraft/smoke/profiles/`. Each profile follows its
-player across slots and installations. On first use, the installation's controller config and
-vanilla controls supply initial values. Existing vanilla control entries in `options.txt` remain
-defaults for new profiles. Changes to personal controls go to the profile files.
+Each profile saves Minecraft settings in `profiles/<id without hyphens>/options.txt` and
+controller settings in `controller.json` beside it. The smoke fixture uses `minecraft/smoke/profiles/`.
+Settings follow the profile across slots and installations. On first use, the selected game's
+`options.txt` and controller config supply defaults. Existing `controls.json` entries override
+those defaults during migration. Third-party mod configuration files have their own persistence rules.
 
-Player one saves shared Minecraft settings to the selected game's `options.txt`. Guests apply
-changes after Minecraft saves them, for example when closing Video Settings. Each guest retains
-its own controls and uses the launcher for fullscreen. Third-party mod configuration files have
-their own persistence rules.
+When player one changes **Biome Blend**, **Graphics**, **Render Distance**, **Simulation Distance**,
+**Max Framerate**, **VSync** or **Mipmap Levels**, guests apply and save just the changed settings
+after Minecraft saves them. A guest can override each value locally until player one changes that
+setting again. Late joiners receive the latest changes from the current session. Other settings,
+including FOV, skin customization, sound and controls, are independent. Minecraft 1.16.1 has
+no separate Simulation Distance setting.
 
-Only player one hears Minecraft's background music. Guests keep the Music category muted even
-when player one changes its volume. Sound effects and jukeboxes use their usual volume settings.
+Only player one hears Minecraft's background music. Guests keep their own Music volume for
+future use as player one. Sound effects and jukeboxes use each player's own volume settings.
 
 ## Importing a modpack
 
@@ -167,18 +168,18 @@ The launcher supplies JVM properties `splitscreen.session`, `instance`, `slot` (
 (`main` or `guest`), `port`, `token`, `profileDirectory`, and `controller`. Session/instance IDs and tokens are
 per launch. `controller` is a session routing ID, not a physical-device or GLFW identifier.
 
-The launcher binds IPv4 loopback on an ephemeral port. Protocol version 5 uses UTF-8 JSON
+The launcher binds IPv4 loopback on an ephemeral port. Protocol version 6 uses UTF-8 JSON
 objects separated by newlines, with a 64 KiB line limit. Each client first sends `hello` with
 version/session/instance/slot/token and its Win32 `hwnd` as an unsigned decimal string. The
 launcher validates credentials and window ownership before `registered` and embedding.
 
 `splitscreen.profileDirectory` is the absolute directory for the selected profile.
-The launcher also passes `simple_controller_support.configFile` for its `controller.json` and
-`simple_controller_support.controllerOnly=true` for guests. Only the main client sends
-`optionsChanged`, after committing shared changes. The launcher increments a session-local
-`optionsRevision` and includes it in guest `optionsChanged` and `registered` messages. Guests
-coalesce revisions, read the latest committed file on the client thread after resource loading,
-and apply changed shared options before initial readiness or on the next available tick.
+The launcher also passes `simple_controller_support.configFile` for the profile's `controller.json`.
+Only the main client sends `optionsChanged`, with an `options` object containing changed Minecraft
+keys and their serialized string values. The launcher forwards each update to guests and accumulates
+the latest value per changed key for guest `registered` messages. The main registration starts a new
+set of changes. Guests merge pending values by key, apply them on the client thread after resource
+loading and save their own profile before initial readiness or on the next available tick.
 
 The splitscreen mod also guards GLFW's process-local `GetActiveWindow` import. Cross-process
 window parenting shares input queues; bundled GLFW otherwise reads the active window's `GLFW`
@@ -271,8 +272,8 @@ world is open, forces one guest timeout and retry, and toggles launcher fullscre
 disconnects a guest and presses A to launch a replacement in the same world. After the host
 closes the world, it checks that all four clients stay ready and opens the second world.
 The same guests must join automatically. It verifies controller input in every guest, opens
-guest Options and checks the return path, and confirms that the host's FOV change reaches
-guests while their personal auto-jump settings stay enabled. It checks both private and
+guest Options and checks the return path, and verifies that the host's max framerate reaches
+guests while FOV, cape visibility and auto-jump stay independent. It checks both private and
 optional public listener bindings. The test saves are retained for inspection.
 It never opens an existing world. Look for `SPLITSCREEN_SMOKE PASS` in
 the main instance's console log under `minecraft/smoke/launcher-logs/<session>/player1-<instance>.log`.

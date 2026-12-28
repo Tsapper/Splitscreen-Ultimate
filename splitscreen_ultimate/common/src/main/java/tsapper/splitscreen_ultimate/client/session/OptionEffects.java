@@ -12,11 +12,5 @@ public final class OptionEffects {
             mc.updateMaxMipLevel(mc.options.mipmapLevels().get());
             mc.delayTextureReload();
         }
-        if (changed.contains("lang")) mc.getLanguageManager().setSelected(mc.options.languageCode);
-        if (changed.contains("resourcePacks") || changed.contains("incompatibleResourcePacks"))
-            mc.options.loadSelectedResourcePacks(mc.getResourcePackRepository());
-        if (changed.contains("lang") || changed.contains("resourcePacks") || changed.contains("incompatibleResourcePacks"))
-            mc.reloadResourcePacks();
-        mc.options.broadcastOptions();
     }
 }

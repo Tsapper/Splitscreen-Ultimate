@@ -11,7 +11,7 @@ namespace Splitscreen_Ultimate.UI.Shell;
 
 public partial class MainWindow
 {
-    private long optionsRevision;
+    private readonly JsonObject sessionOptions = new();
 
     private void Receive(IpcPeer peer, JsonObject message)
     {
@@ -27,13 +27,13 @@ public partial class MainWindow
                 var hwnd = new IntPtr(unchecked((long)raw));
                 if (!WindowEmbedder.BelongsToProcess(hwnd, instance.Process?.Id)) { peer.Dispose(); return; }
                 instance.Peer = peer; peer.Player = instance; instance.Hwnd = hwnd;
-                if (instance.Slot == 1) { optionsRevision = 0; launchFlow.GameReady(); menus.Clear(); }
+                if (instance.Slot == 1) { sessionOptions.Clear(); launchFlow.GameReady(); menus.Clear(); }
                 Record($"Player {slot} registered");
                 instance.Status = slot == 1 ? "Ready — waiting for world" : "Starting Minecraft";
                 WindowEmbedder.Hide(hwnd);
                 LayoutWindows();
                 var registration = SessionRules.Message("registered");
-                registration["optionsRevision"] = optionsRevision;
+                if (slot > 1) registration["options"] = sessionOptions.DeepClone();
                 peer.Send(registration);
                 SendInputGate(instance);
                 BroadcastStatus(); return;
@@ -45,7 +45,10 @@ public partial class MainWindow
             switch (type) {
                 case "optionsChanged" when sender.Slot == 1:
                     var update = SessionRules.Message("optionsChanged");
-                    update["optionsRevision"] = ++optionsRevision;
+                    var changes = message["options"]!.AsObject();
+                    foreach (var (key, value) in changes)
+                        sessionOptions[key] = value!.GetValue<string>();
+                    update["options"] = changes.DeepClone();
                     foreach (var guestPlayer in instances.Values.Where(i => i.Slot > 1 && i.ClosingSince == null))
                         guestPlayer.Peer?.Send(update);
                     break;

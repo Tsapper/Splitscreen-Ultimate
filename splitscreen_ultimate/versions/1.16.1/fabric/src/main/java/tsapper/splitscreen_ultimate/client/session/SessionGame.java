@@ -42,10 +42,15 @@ public final class SessionGame {
                 new net.minecraft.world.level.levelgen.WorldGenSettings(12345L, false, false, dimensions));
     }
     static float playerYaw(Minecraft mc) { return mc.player.yRot; }
-    static void setSmokeControls(Minecraft mc, boolean autoJump) { mc.options.autoJump = autoJump; }
-    static void setSmokeFov(Minecraft mc, int fov) { mc.options.fov = fov; }
+    static void setSmokeSettings(Minecraft mc, boolean guest, int fov, int fps) {
+        mc.options.autoJump = guest;
+        mc.options.fov = fov;
+        mc.options.framerateLimit = fps;
+        mc.options.setModelPart(net.minecraft.world.entity.player.PlayerModelPart.CAPE, !guest);
+    }
     static boolean smokeSettingsApplied(Minecraft mc) {
-        return mc.options.fov == 79 && mc.options.autoJump;
+        return mc.options.framerateLimit == 40 && mc.options.fov == 82 && mc.options.autoJump
+                && !mc.options.getModelParts().contains(net.minecraft.world.entity.player.PlayerModelPart.CAPE);
     }
     static void toggleVideoFullscreen(Minecraft mc) {
         var video = new VideoSettingsScreen(null, mc.options);

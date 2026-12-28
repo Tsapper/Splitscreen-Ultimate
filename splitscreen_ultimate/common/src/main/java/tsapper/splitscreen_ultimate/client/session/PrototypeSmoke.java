@@ -3,7 +3,6 @@ package tsapper.splitscreen_ultimate.client.session;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
-import tsapper.simple_controller_support.client.gui.ControllerControlsScreen;
 import tsapper.simple_controller_support.api.*;
 import tsapper.simple_controller_support.client.controller.ControllerButton;
 import tsapper.simple_controller_support.client.controller.ControllerAxis;
@@ -27,11 +26,11 @@ final class PrototypeSmoke {
     static void checkGuestMenu(Minecraft mc) {
         var parent = mc.screen;
         mc.setScreen(new OptionsScreen(parent, mc.options));
-        if (!(mc.screen instanceof ControllerControlsScreen))
-            throw new IllegalStateException("Guest Options did not open controller controls");
-        SessionGame.setSmokeControls(mc, true);
+        if (!(mc.screen instanceof OptionsScreen))
+            throw new IllegalStateException("Guest Options did not open the full menu");
+        SessionGame.setSmokeSettings(mc, true, 82, 60);
         mc.screen.onClose();
-        if (mc.screen != parent) throw new IllegalStateException("Guest Controls did not return to its parent");
+        if (mc.screen != parent) throw new IllegalStateException("Guest Options did not return to its parent");
     }
 
     void tick(SessionClient session, int ready, int inWorld, int observedInput) {
@@ -43,7 +42,7 @@ final class PrototypeSmoke {
         if (pads.isEmpty()) {
             if (!(mc.screen instanceof TitleScreen)) return;
             if (players == 4) {
-                SessionGame.setSmokeFov(mc, 70);
+                SessionGame.setSmokeSettings(mc, false, 70, 30);
                 mc.options.save();
             }
             for (int i = 0; i < players; i++) pads.add(ControllerSupport.registerExternalController("Smoke test pad " + (i + 1)));
@@ -77,8 +76,7 @@ final class PrototypeSmoke {
         } else if (phase == Phase.PLAY && worlds == 1 && inWorld < players && tick % 40 == 0) {
             session.retry();
         } else if (phase == Phase.PLAY && inWorld == 4 && stable == 1) {
-            SessionGame.setSmokeControls(mc, false);
-            SessionGame.setSmokeFov(mc, 79);
+            SessionGame.setSmokeSettings(mc, false, 79, 40);
             mc.options.save();
             SessionGame.toggleVideoFullscreen(mc);
         } else if (phase == Phase.PLAY && inWorld == 4 && stable == 40) {
@@ -94,7 +92,7 @@ final class PrototypeSmoke {
                 session.smokeDisconnectGuest(2);
                 return;
             }
-            SplitscreenUltimateMod.LOGGER.info("SPLITSCREEN_SMOKE: four players connected with shared FOV and separate controls in world {}", worlds);
+            SplitscreenUltimateMod.LOGGER.info("SPLITSCREEN_SMOKE: four players connected with synced FPS and separate FOV, skin and controls in world {}", worlds);
             if (worlds == 1) session.smokePublishLan();
             // Force the pause/LAN screen classes to transform during runtime validation.
             mc.setScreen(new net.minecraft.client.gui.screens.PauseScreen(true));

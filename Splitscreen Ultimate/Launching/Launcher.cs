@@ -57,7 +57,6 @@ public sealed class Launcher
         else
             await Task.Run(() => new RequiredMods(artifacts, replaceFirstParty: configuration.Pack == null)
                 .Prepare(gameDir, target, cancellation), cancellation);
-        StageOptions(gameDir);
 
         var installer = new MinecraftLauncher(Paths(MinecraftDirectory));
         string id;
@@ -106,8 +105,7 @@ public sealed class Launcher
             $"-Dsplitscreen.slot={instance.Slot}", $"-Dsplitscreen.role={(instance.Slot == 1 ? "main" : "guest")}",
             $"-Dsplitscreen.port={port}", $"-Dsplitscreen.token={instance.Token}", $"-Dsplitscreen.controller={instance.Route}",
             $"-Dsplitscreen.profileDirectory={settings}",
-            $"-Dsimple_controller_support.configFile={Path.Combine(settings, "controller.json")}",
-            $"-Dsimple_controller_support.controllerOnly={instance.Slot > 1}" };
+            $"-Dsimple_controller_support.configFile={Path.Combine(settings, "controller.json")}" };
         if (Smoke) {
             properties = properties.Append("-Dsplitscreen.smoke=true").ToArray();
             if (prepared.Configuration.Pack != null) properties = properties.Append("-Dsplitscreen.smoke.pack=true").ToArray();
@@ -184,18 +182,5 @@ public sealed class Launcher
             if (id != null && managed.Contains(id)) { reader.Dispose(); zip.Dispose(); File.Delete(old); }
         }
         foreach (string jar in jars) File.Copy(jar, Path.Combine(mods, Path.GetFileName(jar)), true);
-    }
-
-    private static void StageOptions(string gameDir)
-    {
-        string options = Path.Combine(gameDir, "options.txt");
-        var settings = File.Exists(options) ? File.ReadAllLines(options) : Array.Empty<string>();
-        if (Smoke) {
-            settings = settings.Where(l => !l.StartsWith("renderDistance:") && !l.StartsWith("simulationDistance:") && !l.StartsWith("maxFps:"))
-                .Concat(new[] { "renderDistance:4", "simulationDistance:5", "maxFps:30" }).ToArray();
-        }
-        File.WriteAllLines(options, settings.Where(l => !l.StartsWith("fullscreen:") &&
-            !l.StartsWith("onboardAccessibility:") && !l.StartsWith("tutorialStep:"))
-            .Append("fullscreen:false").Append("onboardAccessibility:false").Append("tutorialStep:none"));
     }
 }
